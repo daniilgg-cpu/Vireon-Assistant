@@ -1656,6 +1656,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Тема оформления» =====
         if root.page == "theme": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -1724,6 +1725,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Язык интерфейса» =====
         if root.page == "lang": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -1759,6 +1761,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Поведение приложения» =====
         if root.page == "behavior": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -1879,6 +1882,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Готовые фразы» =====
         if root.page == "phrases": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -2013,6 +2017,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Озвучка» =====
         if root.page == "tts": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -2143,6 +2148,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Чат и генерация» =====
         if root.page == "chatgen": Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -2257,6 +2263,7 @@ component SettingsView inherits Rectangle {
 
         // ===== Страница «Системный промпт» =====
         if root.page == "prompt": VerticalLayout {
+            vertical-stretch: 0;
             alignment: start;
             spacing: 16px;
 
@@ -2574,6 +2581,7 @@ component SettingsView inherits Rectangle {
         if root.page == "models":
         // Секция «Модели»
         Rectangle {
+            vertical-stretch: 0;
             border-radius: 14px;
             border-width: 1px;
             border-color: Theme.stroke-soft;
@@ -2911,6 +2919,9 @@ component SettingsView inherits Rectangle {
                 }
             }
         }
+
+        // Ограничитель: свободное место уходит вниз, блоки не растягиваются
+        Rectangle { vertical-stretch: 1; }
 
     // ===== Диалог настройки модели =====
     if root.model-edit-open: Rectangle {
