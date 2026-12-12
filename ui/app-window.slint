@@ -615,7 +615,7 @@ component IconButton inherits Rectangle {
 component FieldInput inherits Rectangle {
     in property <string> placeholder;
     in-out property <string> text <=> input.text;
-    callback edited(string /* text */);
+    callback edited();
 
     height: 34px;
     border-radius: 8px;
@@ -639,7 +639,7 @@ component FieldInput inherits Rectangle {
                 font-size: 12.5px;
                 color: Theme.text;
                 single-line: true;
-                edited(text) => { root.edited(text); }
+                edited => { root.edited(); }
             }
 
             if input.text == "" && !input.has-focus: Text {
@@ -680,121 +680,6 @@ component CopperButton inherits Rectangle {
         color: Theme.copper-btn-text;
         horizontal-alignment: center;
         vertical-alignment: center;
-    }
-}
-
-// ---------- Выпадающий список ----------
-
-component DropdownChip inherits Rectangle {
-    in property <string> label;
-    in property <[string]> options;
-    in property <bool> dimmed: false;
-    callback option-picked(string /* value */);
-    horizontal-stretch: 0;
-
-    height: 30px;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.copper : Theme.stroke-soft;
-    background: touch.has-hover ? Theme.hover-bg : Theme.chip-bg;
-    animate background { duration: 120ms; }
-    animate border-color { duration: 120ms; }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { popup.show(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 7px;
-        spacing: 5px;
-        alignment: center;
-
-        Rectangle {
-            width: 6px;
-            Rectangle {
-                x: (parent.width - 6px) / 2;
-                y: (parent.height - 6px) / 2;
-                width: 6px;
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.copper-light;
-            }
-        }
-
-        Text {
-            text: root.label;
-            font-size: 11.5px;
-            font-weight: 600;
-            vertical-alignment: center;
-            color: root.dimmed ? Theme.text-faint : Theme.text-dim;
-            overflow: elide;
-        }
-
-        Rectangle {
-            width: 12px;
-            ChevronIcon {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                width: 11px;
-                height: 11px;
-                icon-color: Theme.text-faint;
-            }
-        }
-    }
-
-    popup := PopupWindow {
-        x: parent.width - self.width;
-        y: -self.height - 6px;
-        width: 200px;
-        height: (root.options.length == 0 ? 30px : min(root.options.length, 10) * 30px) + 12px;
-
-        Rectangle {
-            border-radius: 10px;
-            border-width: 1px;
-            border-color: Theme.stroke;
-            background: Theme.chip-bg;
-            drop-shadow-blur: 14px;
-            drop-shadow-color: rgba(0, 0, 0, 0.55);
-            drop-shadow-offset-y: 4px;
-            clip: true;
-
-            Flickable {
-                content-width: self.width;
-                content-height: opts-col.preferred-height;
-
-            opts-col := VerticalLayout {
-                padding: 6px;
-                spacing: 2px;
-
-                for o in root.options : Rectangle {
-                    height: 28px;
-                    border-radius: 7px;
-                    background: row-area.has-hover ? Theme.badge-bg : transparent;
-                    animate background { duration: 100ms; }
-
-                    row-area := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.option-picked(o);
-                            popup.close();
-                        }
-                    }
-
-                    Text {
-                        x: 8px;
-                        height: parent.height;
-                        vertical-alignment: center;
-                        text: o;
-                        font-size: 11.5px;
-                        color: root.label == o ? Theme.text : Theme.text-dim;
-                        overflow: elide;
-                    }
-                }
-            }
-            }
-        }
     }
 }
 
@@ -2167,12 +2052,12 @@ component SettingsView inherits Rectangle {
                         color: Theme.text;
                     }
 
-                    FieldInput {
+                    gfield := FieldInput {
                         horizontal-stretch: 1;
                         height: 30px;
                         placeholder: L10n.tr("Например: Слушаю, хозяин");
                         text: slot;
-                        edited(t) => { root.greeting-changed(i, t); }
+                        edited => { root.greeting-changed(i, gfield.text); }
                     }
                 }
 
@@ -2188,12 +2073,12 @@ component SettingsView inherits Rectangle {
                         color: Theme.text;
                     }
 
-                    FieldInput {
+                    afield := FieldInput {
                         horizontal-stretch: 1;
                         height: 30px;
                         placeholder: L10n.tr("Например: Включаю");
                         text: root.ack-text;
-                        edited(t) => { root.ack-changed(t); }
+                        edited => { root.ack-changed(afield.text); }
                     }
                 }
 
@@ -2276,7 +2161,7 @@ component SettingsView inherits Rectangle {
                     height: 30px;
                     placeholder: "http://127.0.0.1:8000";
                     text <=> root.tts-url-text;
-                    edited(t) => { root.tts-changed(); }
+                    edited => { root.tts-changed(); }
                 }
 
                 Text {
@@ -2290,7 +2175,7 @@ component SettingsView inherits Rectangle {
                     height: 30px;
                     placeholder: L10n.tr("Ключ (Bearer)");
                     text <=> root.tts-key-text;
-                    edited(t) => { root.tts-changed(); }
+                    edited => { root.tts-changed(); }
                     visible: root.tts-source == "api";
                 }
 
@@ -2304,7 +2189,7 @@ component SettingsView inherits Rectangle {
                     height: 30px;
                     placeholder: L10n.tr("Например: qwen-tts, tts-1");
                     text <=> root.tts-model-text;
-                    edited(t) => { root.tts-changed(); }
+                    edited => { root.tts-changed(); }
                 }
 
                 Text {
@@ -2317,7 +2202,7 @@ component SettingsView inherits Rectangle {
                     height: 30px;
                     placeholder: L10n.tr("Например: alloy, Eve");
                     text <=> root.tts-voice-text;
-                    edited(t) => { root.tts-changed(); }
+                    edited => { root.tts-changed(); }
                 }
 
                 CopperButton {
