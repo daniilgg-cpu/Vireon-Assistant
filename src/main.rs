@@ -2,7 +2,7 @@ slint::include_modules!();
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::io::{BufRead, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -979,6 +979,52 @@ fn tts_endpoint(url: &str) -> String {
     } else {
         format!("{u}/v1/audio/speech")
     }
+}
+
+fn tts_install_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d).join("vireon-assistant/tts"));
+    }
+    if let Some(h) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(h).join(".local/share/vireon-assistant/tts"));
+    }
+    None
+}
+
+fn tts_set_status(ui: &slint::Weak<AppWindow>, msg: String) {
+    let _ = ui.upgrade_in_event_loop(move |u| u.set_tts_status(msg.into()));
+}
+
+fn find_model_dir(models_dir: &Path, needle: &str) -> Option<String> {
+    let mut names: Vec<String> = std::fs::read_dir(models_dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .filter(|e| {
+            e.path()
+                .file_name()
+                .map(|n| n.to_string_lossy().contains(needle))
+                .unwrap_or(false)
+        })
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
+fn upsert_env_var(path: &Path, key: &str, value: &str) {
+    let content = std::fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<String> = content
+        .lines()
+        .filter(|l| !l.trim_start().starts_with(&format!("{key}=")))
+        .map(|l| l.to_string())
+        .collect();
+    lines.push(format!("{key}={value}"));
+    let mut out = lines.join("\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    let _ = std::fs::write(path, out);
 }
 
 fn tts_speak(text: &str, settings: &AppSettings) {
@@ -3463,17 +3509,56 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
         }
-        if url.is_empty() {
-            ui.set_settings_error(trs("Укажите адрес провайдера или подключите модель", "Specify the provider address or connect a model").into());
-            return;
-        }
         ui.set_settings_error("".into());
-        ui.set_settings_status(trs("Загрузка списка моделей...", "Loading model list...").into());
+        if url.is_empty() {
+            ui.set_settings_status(
+                trs(
+                    "Ищу локальные серверы (Ollama :11434, LM Studio :1234)...",
+                    "Looking for local servers (Ollama :11434, LM Studio :1234)...",
+                )
+                .into(),
+            );
+        } else {
+            ui.set_settings_status(trs("Загрузка списка моделей...", "Loading model list...").into());
+        }
         let ui_weak2 = ui_weak.clone();
         let url_c = url.clone();
         let key_c = key.clone();
         let settings_models = settings_refresh.clone();
         thread::spawn(move || {
+            let mut url = url_c;
+            let mut key = key_c;
+            if url.is_empty() {
+                for cand in [
+                    "http://127.0.0.1:11434",
+                    "http://127.0.0.1:1234",
+                    "http://127.0.0.1:8080",
+                    "http://127.0.0.1:8000",
+                ] {
+                    if let Ok(list) = fetch_models(cand, "") {
+                        if !list.is_empty() {
+                            url = cand.to_string();
+                            key = String::new();
+                            break;
+                        }
+                    }
+                }
+                if url.is_empty() {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui_weak2.upgrade() {
+                            ui.set_settings_status("".into());
+                            ui.set_settings_error(
+                                trs(
+                                    "Локальные серверы не найдены — укажите адрес вручную",
+                                    "No local servers found — specify the address manually",
+                                )
+                                .into(),
+                            );
+                        }
+                    });
+                    return;
+                }
+            }
             let result = fetch_models(&url, &key);
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_weak2.upgrade() {
@@ -3496,12 +3581,12 @@ fn main() -> Result<(), slint::PlatformError> {
                                     name: id.clone().into(),
                                     id: id.clone().into(),
                                     power: "Средняя".into(),
-                                    url: url_c.clone().into(),
-                                    key: key_c.clone().into(),
-                                    keys: ModelRc::from(Rc::new(VecModel::from(vec![key_c.clone().into()]))),
+                                    url: url.clone().into(),
+                                    key: key.clone().into(),
+                                    keys: ModelRc::from(Rc::new(VecModel::from(vec![key.clone().into()]))),
                                     key_index: 0,
                                     manual: false,
-                                    local: is_local_url(&url_c),
+                                    local: is_local_url(&url),
                                     prompt_set: settings_models
                                         .lock()
                                         .unwrap()
@@ -3846,6 +3931,247 @@ fn main() -> Result<(), slint::PlatformError> {
         s.tts_model = ui.get_tts_model_text().trim().to_string();
         s.tts_voice = ui.get_tts_voice_text().trim().to_string();
         save_settings(&s);
+    });
+
+    let ui_ttsi = ui.as_weak();
+    ui.on_tts_install(move || {
+        let Some(base) = tts_install_dir() else {
+            if let Some(ui) = ui_ttsi.upgrade() {
+                ui.set_tts_status(
+                    trs("Не найдена домашняя папка", "Home directory not found").into(),
+                );
+            }
+            return;
+        };
+        tts_set_status(
+            &ui_ttsi,
+            trs(
+                "Установка: клонирую репозиторий сервера...",
+                "Installing: cloning the server repository...",
+            ),
+        );
+        let ui_install = ui_ttsi.clone();
+        thread::spawn(move || {
+            let repo = base.join("qwen3-tts-server");
+            if !repo.exists() {
+                std::fs::create_dir_all(&base).ok();
+                let cloned = Command::new("git")
+                    .args([
+                        "clone",
+                        "--depth",
+                        "1",
+                        "https://github.com/AEON-7/qwen3-tts-server",
+                    ])
+                    .arg(&repo)
+                    .status();
+                if !cloned.map(|s| s.success()).unwrap_or(false) {
+                    tts_set_status(
+                        &ui_install,
+                        trs(
+                            "Ошибка: git clone не удался (проверьте, что git установлен)",
+                            "Error: git clone failed (check that git is installed)",
+                        ),
+                    );
+                    return;
+                }
+            } else {
+                tts_set_status(
+                    &ui_install,
+                    trs(
+                        "Сервер уже скачан — обновляю пакеты и модели...",
+                        "Server already downloaded — updating packages and models...",
+                    ),
+                );
+            }
+            tts_set_status(
+                &ui_install,
+                trs(
+                    "Установка: скачиваю Python-пакеты и модели (~8.5 ГБ, только первый раз)...",
+                    "Installing: downloading Python packages and models (~8.5 GB, first time only)...",
+                ),
+            );
+            let installed = Command::new("bash")
+                .arg("deploy/install.sh")
+                .current_dir(&repo)
+                .status();
+            if !installed.map(|s| s.success()).unwrap_or(false) {
+                tts_set_status(
+                    &ui_install,
+                    trs(
+                        "Ошибка установки — смотрите вывод в терминале, откуда запущено приложение",
+                        "Install failed — see the output of the terminal the app was started from",
+                    ),
+                );
+                return;
+            }
+            let env_file = repo.join("deploy/tts.env");
+            if !env_file.exists() {
+                let _ = std::fs::copy(repo.join("deploy/tts.env.rtx5090"), &env_file);
+            }
+            if let Ok(content) = std::fs::read_to_string(&env_file) {
+                if !content
+                    .lines()
+                    .any(|l| l.trim_start().starts_with("QWEN_TTS_LANGUAGE"))
+                {
+                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&env_file) {
+                        use std::io::Write as _;
+                        let _ = f.write_all(b"\nQWEN_TTS_LANGUAGE=Russian\n");
+                    }
+                }
+            }
+            tts_set_status(
+                &ui_install,
+                trs(
+                    "Установка завершена. Теперь нажмите «Запустить сервер».",
+                    "Install finished. Now press \"Start server\".",
+                ),
+            );
+        });
+    });
+
+    let app_settings_launch = app_settings.clone();
+    let ui_ttsl = ui.as_weak();
+    ui.on_tts_launch(move || {
+        let Some(base) = tts_install_dir() else {
+            if let Some(ui) = ui_ttsl.upgrade() {
+                ui.set_tts_status(
+                    trs("Не найдена домашняя папка", "Home directory not found").into(),
+                );
+            }
+            return;
+        };
+        let repo = base.join("qwen3-tts-server");
+        if !repo.exists() {
+            if let Some(ui) = ui_ttsl.upgrade() {
+                ui.set_tts_status(
+                    trs(
+                        "Сначала нажмите «Установить Qwen-TTS»",
+                        "Press \"Install Qwen-TTS\" first",
+                    )
+                    .into(),
+                );
+            }
+            return;
+        }
+        tts_set_status(
+            &ui_ttsl,
+            trs(
+                "Запускаю сервер озвучки (первый старт — несколько минут, ждите)...",
+                "Starting the TTS server (first start takes a few minutes, please wait)...",
+            ),
+        );
+        let settings_launch = app_settings_launch.clone();
+        let ui_launch = ui_ttsl.clone();
+        thread::spawn(move || {
+            let env_file = repo.join("deploy/tts.env");
+            if let Some(d) = find_model_dir(&repo.join("models"), "VoiceDesign") {
+                upsert_env_var(
+                    &env_file,
+                    "QWEN_TTS_DESIGN_MODEL",
+                    &format!("models/{d}"),
+                );
+            }
+            if let Some(d) = find_model_dir(&repo.join("models"), "Base") {
+                upsert_env_var(
+                    &env_file,
+                    "QWEN_TTS_CLONE_MODEL",
+                    &format!("models/{d}"),
+                );
+            }
+            let log = std::fs::File::create(repo.join("tts-server.log"));
+            let mut cmd = Command::new("bash");
+            cmd.arg("deploy/run-tts.sh")
+                .current_dir(&repo)
+                .stderr(std::process::Stdio::null());
+            match log {
+                Ok(f) => {
+                    cmd.stdout(std::process::Stdio::from(f));
+                }
+                Err(_) => {
+                    cmd.stdout(std::process::Stdio::null());
+                }
+            }
+            if cmd.spawn().is_err() {
+                tts_set_status(
+                    &ui_launch,
+                    trs(
+                        "Не удалось запустить run-tts.sh — смотрите tts-server.log",
+                        "Failed to start run-tts.sh — see tts-server.log",
+                    ),
+                );
+                return;
+            }
+            let mut ready = false;
+            for _ in 0..120 {
+                thread::sleep(Duration::from_secs(3));
+                if let Ok(resp) = ureq::get("http://127.0.0.1:8002/health")
+                    .timeout(Duration::from_secs(2))
+                    .call()
+                {
+                    if resp.status() == 200 {
+                        ready = true;
+                        break;
+                    }
+                }
+            }
+            if !ready {
+                tts_set_status(
+                    &ui_launch,
+                    trs(
+                        "Сервер не ответил за 6 минут — смотрите tts/qwen3-tts-server/tts-server.log",
+                        "Server did not answer within 6 minutes — see tts/qwen3-tts-server/tts-server.log",
+                    ),
+                );
+                return;
+            }
+            let voice = std::fs::read_dir(repo.join("voices"))
+                .ok()
+                .and_then(|rd| {
+                    let mut names: Vec<String> = rd
+                        .filter_map(|e| e.ok())
+                        .filter(|e| {
+                            e.path()
+                                .extension()
+                                .map(|x| x == "wav")
+                                .unwrap_or(false)
+                        })
+                        .filter_map(|e| {
+                            e.path()
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().to_string())
+                        })
+                        .collect();
+                    names.sort();
+                    names.into_iter().next()
+                });
+            {
+                let mut s = settings_launch.lock().unwrap();
+                s.tts_enabled = true;
+                s.tts_source = "local".to_string();
+                s.tts_url = "http://127.0.0.1:8002".to_string();
+                s.tts_model = "qwen3-tts-clone".to_string();
+                if let Some(v) = &voice {
+                    s.tts_voice = v.clone();
+                }
+                save_settings(&s);
+            }
+            let _ = ui_launch.upgrade_in_event_loop(move |u| {
+                u.set_tts_enabled(true);
+                u.set_tts_source("local".into());
+                u.set_tts_url_text("http://127.0.0.1:8002".into());
+                u.set_tts_model_text("qwen3-tts-clone".into());
+                if let Some(v) = voice {
+                    u.set_tts_voice_text(v.into());
+                }
+                u.set_tts_status(
+                    trs(
+                        "Сервер запущен и подключён. Референс голоса — voices/имя.wav + voices/имя.txt в папке tts/qwen3-tts-server, затем снова «Запустить сервер».",
+                        "Server started and connected. Voice reference: voices/name.wav + voices/name.txt in the tts/qwen3-tts-server folder, then press \"Start server\" again.",
+                    )
+                    .into(),
+                );
+            });
+        });
     });
 
     let settings_def = app_settings.clone();

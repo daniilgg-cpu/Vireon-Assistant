@@ -1575,6 +1575,7 @@ component SettingsView inherits Rectangle {
     in-out property <string> tts-key-text;
     in-out property <string> tts-model-text;
     in-out property <string> tts-voice-text;
+    in-out property <string> tts-status;
     callback add-model(string /* name */, string /* id */, string /* url */, string /* key */, string /* power */);
     callback voice-changed(string /* model */);
     callback refresh-models(string /* url */, string /* key */);
@@ -1597,6 +1598,8 @@ component SettingsView inherits Rectangle {
     callback greeting-changed(int /* slot 0-4 */, string /* text */);
     callback ack-changed(string /* text */);
     callback tts-changed;
+    callback tts-install;
+    callback tts-launch;
     callback close;
 
     property <bool> models-open: true;
@@ -2135,6 +2138,40 @@ component SettingsView inherits Rectangle {
                     height: 30px;
                     label: L10n.tr("Сохранить");
                     clicked => { root.tts-changed(); }
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Установить Qwen-TTS");
+                        clicked => { root.tts-install(); }
+                    }
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Запустить сервер");
+                        clicked => { root.tts-launch(); }
+                    }
+                }
+
+                Text {
+                    text: root.tts-status;
+                    font-size: 11px;
+                    color: Theme.copper-light;
+                    wrap: word-wrap;
+                    visible: root.tts-status != "";
+                }
+
+                Text {
+                    text: L10n.tr("«Установить Qwen-TTS» — один раз скачает сервер и модели (~8.5 ГБ) в ~/.local/share/vireon-assistant/tts/ и включит русский язык. Уже скачанные модели можно просто положить в папку tts/qwen3-tts-server/models/ — скачивание пропустится. «Запустить сервер» — стартует его и сам заполнит поля выше. Референс голоса: файлы voices/имя.wav + voices/имя.txt в папке tts/qwen3-tts-server.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
 
                 Text {
@@ -3212,6 +3249,7 @@ export component AppWindow inherits Window {
     in-out property <string> tts-key-text: "";
     in-out property <string> tts-model-text: "";
     in-out property <string> tts-voice-text: "";
+    in-out property <string> tts-status: "";
     in-out property <string> draft-text: "";
     in-out property <[AttachInfo]> attachments;
 
@@ -3243,6 +3281,8 @@ export component AppWindow inherits Window {
     callback greeting-changed(int /* slot 0-4 */, string /* text */);
     callback ack-changed(string /* text */);
     callback tts-changed;
+    callback tts-install;
+    callback tts-launch;
 
 
     out property <length> chat-view-height: wv.chat-view-height;
@@ -3485,6 +3525,9 @@ export component AppWindow inherits Window {
                 tts-model-text <=> root.tts-model-text;
                 tts-voice-text <=> root.tts-voice-text;
                 tts-changed => { root.tts-changed(); }
+                tts-status <=> root.tts-status;
+                tts-install => { root.tts-install(); }
+                tts-launch => { root.tts-launch(); }
                 close => { root.settings-open = false; }
             }
         }

@@ -165,6 +165,19 @@ Vireon-Assistant — настольный **ассистент по типу Д�
   `tts_source`, `tts_url`, `tts_key`, `tts_model`, `tts_voice`. Кнопка «Сохранить» и
   сохранение при каждом изменении (`tts-changed`).
 - **`tts_endpoint(url)`** приводит адрес к `…/v1/audio/speech` (дописывает схему и путь).
+- **Кнопки «Установить Qwen-TTS» / «Запустить сервер»** (страница «Озвучка», колбэки
+  `tts-install`/`tts-launch`): установка клонирует AEON-7/qwen3-tts-server в
+  `~/.local/share/vireon-assistant/tts/qwen3-tts-server`, запускает `deploy/install.sh`
+  (venv + модели ~8.5 ГБ; install.sh сам пропускает уже скачанные модели — можно просто
+  положить папку модели в `models/`), добавляет `QWEN_TTS_LANGUAGE=Russian` в `deploy/tts.env`.
+  Запуск стартует `deploy/run-tts.sh` в фоне (лог `tts-server.log`), ждёт `/health` (до 6 мин),
+  при drop-in моделях с нестандартными именами прописывает `QWEN_TTS_DESIGN_MODEL` /
+  `QWEN_TTS_CLONE_MODEL` в tts.env (хелперы `find_model_dir`/`upsert_env_var`), затем
+  автоматически заполняет настройки: url `http://127.0.0.1:8002`, модель `qwen3-tts-clone`,
+  голос = первый `.wav` из `voices/`. Статус — свойство `tts-status`.
+- **Умное автоподключение моделей**: кнопка «Загрузить список моделей» с пустым адресом
+  сама пробует `127.0.0.1` на портах 11434 (Ollama), 1234 (LM Studio), 8080, 8000 —
+  первый ответивший с непустым `/v1/models` подключается.
 - **`tts_speak(text, settings)`**: `POST /v1/audio/speech` c JSON `{model, input,
   response_format: "wav", voice?}` (wav — т.к. локальные Qwen3-TTS-серверы принимают только
   его; OpenAI тоже поддерживает); в режиме API добавляется `Authorization: Bearer <key>`.
