@@ -166,9 +166,11 @@ Vireon-Assistant — настольный **ассистент по типу Д�
   сохранение при каждом изменении (`tts-changed`).
 - **`tts_endpoint(url)`** приводит адрес к `…/v1/audio/speech` (дописывает схему и путь).
 - **`tts_speak(text, settings)`**: `POST /v1/audio/speech` c JSON `{model, input,
-  response_format: "mp3", voice?}`; в режиме API добавляется `Authorization: Bearer <key>`.
-  Ответ (mp3-байты) пишется во временный файл `/tmp/vireon-assistant-tts-<ts>.mp3`
-  (удаляется через 30 с) и играется через `play_audio_file()` (mpv/ffplay/sox/paplay).
+  response_format: "wav", voice?}` (wav — т.к. локальные Qwen3-TTS-серверы принимают только
+  его; OpenAI тоже поддерживает); в режиме API добавляется `Authorization: Bearer <key>`.
+  Ответ пишется во временный файл `/tmp/vireon-assistant-tts-<ts>.wav` (если ответ начинается
+  с `RIFF`) или `.mp3` (удаляется через 30 с) и играется через `play_audio_file()`
+  (mpv/ffplay/sox/paplay).
 - **Что озвучивается**: ответ ассистента (в ветке `Ok(answer)` после сохранения сессии,
   в отдельном потоке, чтобы не блокировать UI) и готовые фразы (`maybe_play_phrase`).
 - Ошибки TTS не прерывают чат — все сбои молча игнорируются.

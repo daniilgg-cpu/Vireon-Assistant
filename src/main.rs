@@ -997,7 +997,7 @@ fn tts_speak(text: &str, settings: &AppSettings) {
     let mut body = serde_json::json!({
         "model": model,
         "input": text,
-        "response_format": "mp3",
+        "response_format": "wav",
     });
     if !settings.tts_voice.trim().is_empty() {
         body["voice"] = serde_json::json!(settings.tts_voice.trim());
@@ -1018,7 +1018,12 @@ fn tts_speak(text: &str, settings: &AppSettings) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let path = std::env::temp_dir().join(format!("vireon-assistant-tts-{stamp}.mp3"));
+    let ext = if bytes.starts_with(b"RIFF") {
+        "wav"
+    } else {
+        "mp3"
+    };
+    let path = std::env::temp_dir().join(format!("vireon-assistant-tts-{stamp}.{ext}"));
     if std::fs::write(&path, &bytes).is_ok() {
         play_audio_file(&path.to_string_lossy());
         let path2 = path.clone();
