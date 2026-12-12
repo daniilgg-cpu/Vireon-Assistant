@@ -3714,6 +3714,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let stream_rendered = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let ui_weak_keys = ui_weak2.clone();
         let settings_keys = settings_send.clone();
+        let settings_answer = settings_send.clone();
         thread::spawn(move || {
             let model_name = cfg.name.clone();
             let mut on_switch = |idx: usize, key: String| {
@@ -3775,7 +3776,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_status("".into());
                             {
                                 let answer_tts = answer.clone();
-                                let settings_tts = settings_send.clone();
+                                let settings_tts = settings_answer.clone();
                                 thread::spawn(move || {
                                     tts_speak(answer_tts.trim(), &settings_tts.lock().unwrap());
                                 });
