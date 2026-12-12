@@ -4,63 +4,74 @@
 Подробности об устройстве, архитектуре и планах — в файле [`data.md`](data.md).
 
 Родительский проект **Vireon** (`daniilgg-cpu/Vireon`) — только для чтения и копирования
-файлов; его `map.md`/`data.md` — источник документации по копируемым компонентам.
+файлов; вся разработка идёт здесь.
 
 ## Дерево проекта (текущее состояние)
 
 ```
 Vireon-Assistant/
-├── README.md               # Заглушка «Vireon-Assistant» — заполнить при первом MVP
-├── map.md                  # Этот файл — карта проекта
-├── data.md                 # База знаний: концепция «Джарвиса», стек, архитектура, фазы
-└── .git/
-```
-
-Кода пока нет. Целевое дерево проекта (см. data.md, раздел 3):
-
-```
-Vireon-Assistant/
-├── Cargo.toml              # Пакет vireon-assistant 0.1.0; deps: slint 1.13, ureq 2 (json),
-│                           # serde_json 1, cpal 0.18, whisper-rs 0.16 (optional, local-whisper)
-├── build.rs                # slint_build::compile("ui/app-window.slint")
+├── Cargo.toml               # Пакет vireon-assistant 0.1.0; deps: slint 1.13, ureq 2 (json),
+│                            # serde_json 1, cpal 0.18.2, whisper-rs 0.16 (optional, local-whisper),
+│                            # global-hotkey 0.11 (F1), ksni 0.2 (трей)
+├── Cargo.lock               # Зафиксированные версии (унаследован от Vireon + новые крейты)
+├── build.rs                 # slint_build::compile("ui/app-window.slint")
+├── README.md                # Описание, зависимости сборки, использование
+├── map.md                   # Этот файл — карта проекта
+├── data.md                  # База знаний: архитектура, что вырезано из Vireon, трей/F1, планы
 ├── prompts/
-│   └── jarvis.md           # Системный промпт ассистента (вшивается через include_str!)
+│   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   ├── main.rs             # Точка входа: запуск UI, трей, глобальное состояние, темы
-│   ├── net.rs              # HTTP-слой: ModelCfg, normalize_endpoint, request_chat(_stream),
-│   │                       # ротация API-ключей, fetch_models (копия из Vireon)
-│   ├── agent.rs            # Агентный цикл: tool calling, лимит итераций, фолбэк-парсер JSON
-│   ├── tools.rs            # Инструменты: белый список, подтверждение опасных, таймауты
-│   ├── voice.rs            # cpal-запись, mono_resample, whisper-rs STT, фолбэк на API
-│   ├── tts.rs              # Озвучивание: spd-say / pico2wave (подпроцессы)
-│   ├── memory.rs           # memory.json: долгосрочные факты, remember/forget
-│   └── settings.rs         # settings.json: модели, ключи, тема, wake word, TTS, хоткеи
+│   └── main.rs              # ВЕСЬ код (~3800 строк, монолит унаследован от Vireon)
 └── ui/
-    └── app-window.slint    # AppWindow: HUD-орб, диалог, панель ввода, настройки;
-                            # тема из Vireon (export global Theme, 4 палитры)
+    ├── app-window.slint     # ВЕСЬ UI (~3560 строк): AppWindow, темы, чат, настройки
+    └── images/              # Картинки UI (логотипы, иконки) — скопированы из Vireon
 ```
 
-## Что откуда копируется (из Vireon, src/main.rs)
+## Структура src/main.rs (по строкам, приблизительно)
 
-| Компонент в Vireon | Куда здесь |
+| Строки | Содержимое |
 |---|---|
-| `ModelCfg` + `from_info`, `rotate_step`, `request_chat_keys`, `persist_active_key` | `src/net.rs` |
-| `normalize_endpoint`, `normalize_models_endpoint`, `chat_request_body`, `request_error` | `src/net.rs` |
-| `request_chat`, `request_chat_stream` (SSE, `invoke_from_event_loop`) | `src/net.rs` |
-| `fetch_models` | `src/net.rs` |
-| `parse_markdown`, `push_text_blocks`, `fence_parts`, `trailing_filename`, `default_filename` | рендер ответа в UI |
-| Запись `cpal`, `mono_resample`, `ensure_whisper_model`, `transcribe_local`, `request_transcription` | `src/voice.rs` |
-| `apply_theme` + палитры (4 темы), токены `export global Theme` | `ui/app-window.slint` |
-| `prompts/assistant.md` | `prompts/jarvis.md` (переработать под агента) |
+| 1–12 | use-импорты (slint, std, thread) |
+| 14–100 | `ModelCfg` (конфиг модели: name/id/url/key/power), `from_info`, ротация ключей |
+| 100–480 | HTTP-слой: `normalize_endpoint`, `chat_request_body`, `request_chat`, `request_chat_stream` (SSE), `fetch_models`, `request_transcription` |
+| 480–745 | Markdown-рендер: `parse_markdown`, `push_text_blocks`, `highlight_code` |
+| 745–880 | Системные диалоги файлов (zenity/kdialog): `pick_open_file` и др. |
+| 880–1160 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
+| 1160–1230 | `voice_state()`, `VoiceRec`, `normalize_audio_endpoint` |
+| 1230–1350 | Вложения: `collect_attachments`, `refresh_attachments` |
+| 1350–1430 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
+| 1430–1550 | `load_chat_into_ui`, `is_local_url`, `refresh_sidebar` (только чаты), `trs`/`trf` (локализация) |
+| 1550–1900 | Настройки: `AppSettings` (без фич-флагов), `save_settings`, `load_settings`, кэш ответов |
+| 1900–2290 | Темы: `Palette`, 4 палитры, `apply_theme` |
+| ~2299 | **`static APP_UI/APP_MODELS/APP_SETTINGS`** (OnceLock для трея/хоткея) |
+| ~2303 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1) |
+| ~2445 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
+| ~2470 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
+| ~2490 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
+| ~2545 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
+| ~2565 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков, close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
+| конец | `mod tests` — 7 юнит-тестов (chat_request_body, cache_key, parse_markdown, settings_roundtrip, model_cfg, is_local_url, highlight_code) |
+
+## Структура ui/app-window.slint
+
+| Блок | Содержимое |
+|---|---|
+| `import` + `Theme` | Палитры, `export global Theme` (4 темы) |
+| `export global L10n` | Локализация RU/EN (`tr()`) |
+| Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), TabButton, MsgBlock, ChatBubble, SidebarItem и пр. |
+| `AppWindow` (~строка 3048, title: "Vireon Assistant") | Свойства: current-tab, selected-model, settings-open, chat-history, sidebar-items, voice-recording, draft-text, attachments… |
+| Колбэки | send-message, toggle-voice, new-chat, sidebar-click, delete-chat, refresh-models, add/remove/edit-model, theme/lang/opts-changed и др. (полный список — data.md) |
 
 ## Данные во время выполнения
 
 - `~/.local/share/vireon-assistant/settings.json` — настройки (модели, ключи, тема, голос)
 - `~/.local/share/vireon-assistant/sessions.json` — история чатов
-- `~/.local/share/vireon-assistant/memory.json` — долгосрочная память
+- `~/.local/share/vireon-assistant/response_cache.json` — кэш ответов
 - `~/.local/share/vireon-assistant/ggml-base.bin` — локальная модель whisper
+- `/tmp/vireon_voice_<ts>.wav` — временный файл записи голоса (удаляется после распознавания)
 
 ## Сборка и проверки
 
-- `cargo run --release` — запуск (нужны `pkg-config`, `libfontconfig1-dev`)
-- `cargo test` — юнит-тесты (см. data.md, раздел 13)
+- `cargo run --release` — запуск; на Linux нужны `pkg-config`, `libfontconfig1-dev`, `libasound2-dev`, `libdbus-1-dev`, X11-заголовки (см. README)
+- `cargo test` — юнит-тесты
+- `rustfmt --edition 2021 --check src/main.rs` — синтаксис (в коде остались стилевые отличия от rustfmt, унаследованные от Vireon)

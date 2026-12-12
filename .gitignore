@@ -1,0 +1,7 @@
+/target
+/AppDir/
+/pkg/
+*.deb
+*.AppImage
+linuxdeploy-*.AppImage
+/.cargo/
