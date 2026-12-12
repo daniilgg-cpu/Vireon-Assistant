@@ -240,7 +240,7 @@ fn request_chat_stream(
     messages: &[(String, String)],
     images: &[(String, String)],
     acc: &std::sync::Mutex<String>,
-    send_idx: usize,
+    _send_idx: usize,
     ui_weak: &slint::Weak<AppWindow>,
     rendered: &Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<String, String> {
@@ -252,9 +252,6 @@ fn request_chat_stream(
         let rendered = rendered.clone();
         let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = ui_w.upgrade() else { return };
-                if ui.get_active_chat() as usize != send_idx {
-                    return;
-                }
                 let model = ui.get_chat_history();
                 let Some(vm) = model.as_any().downcast_ref::<VecModel<ChatMsg>>() else {
                     return;
@@ -1718,26 +1715,6 @@ fn is_local_url(url: &str) -> bool {
     host.ends_with(".local") || host.ends_with(".lan")
 }
 
-fn refresh_sidebar(ui: &AppWindow, sessions: &[ChatSession], active_chat: usize) {
-    let mut items: Vec<SidebarItem> = Vec::new();
-    items.push(SidebarItem {
-        kind: 3,
-        title: "Чаты".into(),
-        index: -1,
-        active: false.into(),
-    });
-    for (si, s) in sessions.iter().enumerate() {
-        items.push(SidebarItem {
-            kind: 2,
-            title: s.title.clone().into(),
-            index: si as i32,
-            active: (si == active_chat).into(),
-        });
-    }
-    ui.set_sidebar_items(ModelRc::from(Rc::new(VecModel::from(items))));
-    ui.set_active_chat(active_chat as i32);
-}
-
 fn merge_system_prompts(parts: &[Option<String>]) -> Option<String> {
     let joined: Vec<String> = parts
         .iter()
@@ -2898,7 +2875,14 @@ fn main() -> Result<(), slint::PlatformError> {
     let chat = Rc::new(VecModel::<ChatMsg>::default());
     ui.set_chat_history(ModelRc::from(chat.clone()));
 
-    let (loaded_sessions, loaded_active) = load_sessions();
+    let mut loaded_sessions = load_sessions().0;
+    loaded_sessions.truncate(1);
+    if let Some(s) = loaded_sessions.first_mut() {
+        if s.messages.len() > 10 {
+            let start = s.messages.len() - 10;
+            s.messages.drain(..start);
+        }
+    }
     let sessions = Arc::new(Mutex::new(if loaded_sessions.is_empty() {
         vec![ChatSession {
             title: String::new(),
@@ -2907,13 +2891,10 @@ fn main() -> Result<(), slint::PlatformError> {
     } else {
         loaded_sessions
     }));
-    let active = Rc::new(std::cell::Cell::new(
-        loaded_active.min(sessions.lock().unwrap().len() - 1),
-    ));
+    let active = Rc::new(std::cell::Cell::new(0usize));
     {
-        let cur = sessions.lock().unwrap()[active.get()].clone();
+        let cur = sessions.lock().unwrap()[0].clone();
         load_chat_into_ui(&ui, &cur);
-        refresh_sidebar(&ui, &sessions.lock().unwrap(), active.get());
     }
 
     let app_settings = Arc::new(Mutex::new(load_settings()));
@@ -2960,17 +2941,20 @@ fn main() -> Result<(), slint::PlatformError> {
         refresh_tts_ui(&ui, &s);
     }
     if !ui.get_opt_open_last() {
-        sessions.lock().unwrap().push(ChatSession {
-            title: String::new(),
-            messages: Vec::new(),
-        });
-        let idx = sessions.lock().unwrap().len() - 1;
-        active.set(idx);
-        load_chat_into_ui(&ui, &sessions.lock().unwrap()[idx].clone());
-        refresh_sidebar(&ui, &sessions.lock().unwrap(), idx);
-        save_sessions(&sessions.lock().unwrap(), idx);
+        let mut st = sessions.lock().unwrap();
+        if let Some(s) = st.first_mut() {
+            s.title = String::new();
+            s.messages.clear();
+        }
+        load_chat_into_ui(
+            &ui,
+            &ChatSession {
+                title: String::new(),
+                messages: Vec::new(),
+            },
+        );
+        save_sessions(&st, 0);
     }
-    refresh_sidebar(&ui, &sessions.lock().unwrap(), active.get());
 
     let _ = APP_UI.set(ui.as_weak());
     let _ = APP_SETTINGS.set(app_settings.clone());
@@ -2985,86 +2969,6 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     spawn_tray();
     spawn_f1_hotkey();
-
-    let ui_weak = ui.as_weak();
-    let sessions_new = sessions.clone();
-    let active_new = active.clone();
-    ui.on_new_chat(move || {
-        let ui = ui_weak.upgrade().unwrap();
-        sessions_new.lock().unwrap().push(ChatSession {
-            title: String::new(),
-            messages: Vec::new(),
-        });
-        let idx = sessions_new.lock().unwrap().len() - 1;
-        active_new.set(idx);
-        ui.set_generating(false);
-        ui.set_status("".into());
-        ui.set_chat_content_y(0.0);
-        let cur = sessions_new.lock().unwrap()[idx].clone();
-        load_chat_into_ui(&ui, &cur);
-        refresh_sidebar(&ui, &sessions_new.lock().unwrap(), idx);
-        save_sessions(&sessions_new.lock().unwrap(), idx);
-    });
-
-    let ui_weak = ui.as_weak();
-    let sessions_sel = sessions.clone();
-    let active_sel = active.clone();
-    ui.on_sidebar_click(move |kind, index| {
-        if kind != 2 || index < 0 {
-            return;
-        }
-        let index = index as usize;
-        if index >= sessions_sel.lock().unwrap().len() {
-            return;
-        }
-        let ui = ui_weak.upgrade().unwrap();
-        active_sel.set(index);
-        ui.set_generating(false);
-        ui.set_status("".into());
-        ui.set_chat_content_y(0.0);
-        let cur = sessions_sel.lock().unwrap()[index].clone();
-        load_chat_into_ui(&ui, &cur);
-        refresh_sidebar(&ui, &sessions_sel.lock().unwrap(), index);
-        save_sessions(&sessions_sel.lock().unwrap(), index);
-    });
-
-    let sessions_del = sessions.clone();
-    let active_del = active.clone();
-    let ui_weak_del = ui.as_weak();
-    ui.on_delete_chat(move |kind, index| {
-        if (kind != 1 && kind != 2) || index < 0 {
-            return;
-        }
-        let index = index as usize;
-        let mut st = sessions_del.lock().unwrap();
-        if index >= st.len() {
-            return;
-        }
-        st.remove(index);
-        let new_active = if st.is_empty() {
-            st.push(ChatSession {
-                title: String::new(),
-                messages: Vec::new(),
-            });
-            0
-        } else if index == active_del.get() {
-            index.min(st.len() - 1)
-        } else if active_del.get() > index {
-            active_del.get() - 1
-        } else {
-            active_del.get()
-        };
-        drop(st);
-        active_del.set(new_active);
-        let ui = ui_weak_del.upgrade().unwrap();
-        ui.set_generating(false);
-        ui.set_status("".into());
-        ui.set_chat_content_y(0.0);
-        let cur = sessions_del.lock().unwrap()[new_active].clone();
-        load_chat_into_ui(&ui, &cur);
-        refresh_sidebar(&ui, &sessions_del.lock().unwrap(), new_active);
-        save_sessions(&sessions_del.lock().unwrap(), new_active);
-    });
 
     ui.on_pick_attach_file(move || {
         let Some(path) = ask_open_file_path() else {
@@ -3688,7 +3592,6 @@ fn main() -> Result<(), slint::PlatformError> {
             role: "user".into(),
             blocks: user_msg_blocks(&text, &files),
         });
-        refresh_sidebar(&ui, &sessions_send.lock().unwrap(), send_idx);
         save_sessions(&sessions_send.lock().unwrap(), send_idx);
         ui.set_generating(true);
         ui.set_status(trf("Отправка запроса к {}...", "Sending request to {}...", &[&cfg.name]).into());
@@ -3751,27 +3654,44 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_generating(false);
                     match result {
                         Ok(answer) => {
-                            {
+                            let cleared = {
                                 let mut store = sessions_answer.lock().unwrap();
                                 if send_idx < store.len() {
                                     store[send_idx]
                                         .messages
                                         .push(("assistant".into(), answer.clone()));
+                                    if store[send_idx].messages.len() >= 10 {
+                                        store[send_idx].messages.clear();
+                                        store[send_idx].title = String::new();
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    false
                                 }
-                            }
-                            let active_now = ui.get_active_chat() as usize;
+                            };
+                            let active_now = 0usize;
                             let already_streamed =
                                 use_streaming && stream_rendered.load(std::sync::atomic::Ordering::SeqCst);
                             if active_now == send_idx && !already_streamed {
                                 let model = ui.get_chat_history();
                                 if let Some(vm) = model.as_any().downcast_ref::<VecModel<ChatMsg>>() {
-                                    vm.push(ChatMsg {
-                                        role: "assistant".into(),
-                                        blocks: parse_markdown(&answer),
-                                    });
+                                    if cleared {
+                                        vm.set_vec(Vec::new());
+                                    } else {
+                                        vm.push(ChatMsg {
+                                            role: "assistant".into(),
+                                            blocks: parse_markdown(&answer),
+                                        });
+                                    }
+                                }
+                            } else if cleared {
+                                let model = ui.get_chat_history();
+                                if let Some(vm) = model.as_any().downcast_ref::<VecModel<ChatMsg>>() {
+                                    vm.set_vec(Vec::new());
                                 }
                             }
-                            refresh_sidebar(&ui, &sessions_answer.lock().unwrap(), active_now);
                             save_sessions(&sessions_answer.lock().unwrap(), active_now);
                             ui.set_status("".into());
                             {

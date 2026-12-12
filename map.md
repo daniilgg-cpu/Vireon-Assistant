@@ -21,7 +21,7 @@ Vireon-Assistant/
 ├── prompts/
 │   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   └── main.rs              # ВЕСЬ код (~4200 строк, монолит унаследован от Vireon)
+│   └── main.rs              # ВЕСЬ код (~4100 строк, монолит унаследован от Vireon)
 └── ui/
     ├── app-window.slint     # ВЕСЬ UI (~3900 строк): AppWindow, темы, чат, настройки
     └── images/              # Картинки UI (логотипы, иконки) — скопированы из Vireon
@@ -41,7 +41,7 @@ Vireon-Assistant/
 | 1230–1440 | Готовые фразы и TTS: `play_audio_file` (mpv/ffplay/sox/paplay), `phrase_intent` (приветствие/действие), `tts_endpoint`, `tts_speak` (POST /v1/audio/speech → temp mp3 → play), `maybe_play_phrase` (озвучка фразы по интенту), `phrases_prompt` (инъекция фраз в системный промпт) |
 | 1440–1530 | Вложения: `collect_attachments`, `refresh_attachments` |
 | 1530–1620 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
-| 1430–1550 | `load_chat_into_ui`, `is_local_url`, `refresh_sidebar` (только чаты), `trs`/`trf` (локализация) |
+| 1430–1540 | `load_chat_into_ui`, `is_local_url`, `trs`/`trf` (локализация) |
 | 1550–1900 | Настройки: `AppSettings` (фразы-тексты + TTS-поля), `save_settings`, `load_settings`, `refresh_phrases_ui`, `refresh_tts_ui`, кэш ответов |
 | 1900–2400 | Темы: `Palette`, 4 палитры, `apply_theme`; `system_prompt_for`, `merge_system_prompts` |
 | ~2624 | **`static APP_UI/APP_SETTINGS`** (OnceLock для трея/хоткея; модели берутся из `ui.get_connected_models()`) |
@@ -59,9 +59,9 @@ Vireon-Assistant/
 |---|---|
 | `import` + `Theme` | Палитры, `export global Theme` (4 темы) |
 | `export global L10n` | Локализация RU/EN (`tr()`) |
-| Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), TabButton, MsgBlock, ChatBubble, SidebarItem и пр. |
-| `AppWindow` (~строка 3234, title: "Vireon Assistant") | Маленькое окно (preferred 600×700, min 500×560). Свойства: current-tab, selected-model, settings-open, chat-history, sidebar-items, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
-| Колбэки | send-message, toggle-voice, new-chat, sidebar-click, delete-chat, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, greeting-changed, ack-changed, tts-changed и др. (полный список — data.md) |
+| Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), MsgBlock, ChatBubble, NavItem, FieldInput, RadioOption, ToggleSwitch и пр. (TabButton/SidebarItem удалены) |
+| `AppWindow` (~строка 2800, title: "Vireon Assistant") | Компактное окно (preferred 600×640, min 500×520). Один диалог без списка чатов. Свойства: current-tab, selected-model, settings-open, chat-history, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
+| Колбэки | send-message, toggle-voice, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, greeting-changed, ack-changed, tts-changed и др. (new-chat/sidebar-click/delete-chat удалены) |
 | Страница «Готовые фразы» | Toggle включения, кол-во приветствий (1–5), 5 текстовых слотов приветствий (FieldInput), фраза «Включаю» (FieldInput); фразы сохраняются в settings.json и подставляются в системный промпт |
 | Страница «Озвучка (TTS)» | Toggle включения, источник: Локально / API (ключ), URL сервера (/v1/audio/speech), API-ключ, модель озвучки, голос, кнопка «Сохранить» |
 
