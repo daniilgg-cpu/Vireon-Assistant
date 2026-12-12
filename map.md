@@ -60,7 +60,7 @@ Vireon-Assistant/
 | `import` + `Theme` | Палитры, `export global Theme` (4 темы) |
 | `export global L10n` | Локализация RU/EN (`tr()`) |
 | Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), MsgBlock, ChatBubble, NavItem, FieldInput, RadioOption, ToggleSwitch и пр. (TabButton/SidebarItem удалены) |
-| `AppWindow` (~строка 2800, title: "Vireon Assistant") | Компактное окно (preferred 600×640, min 500×520). Один диалог без списка чатов. Свойства: current-tab, selected-model, settings-open, chat-history, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
+| `AppWindow` (~строка 2800, title: "Vireon Assistant") | Компактное окно (preferred 660×660, min 520×520, квадратная форма). Один диалог без списка чатов. Свойства: current-tab, selected-model, settings-open, chat-history, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
 | Колбэки | send-message, toggle-voice, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, greeting-changed, ack-changed, tts-changed и др. (new-chat/sidebar-click/delete-chat удалены) |
 | Страница «Готовые фразы» | Toggle включения, кол-во приветствий (1–5), 5 текстовых слотов приветствий (FieldInput), фраза «Включаю» (FieldInput); фразы сохраняются в settings.json и подставляются в системный промпт |
 | Страница «Озвучка (TTS)» | Toggle включения, источник: Локально / API (ключ), URL сервера (/v1/audio/speech), API-ключ, модель озвучки, голос, кнопка «Сохранить» |
