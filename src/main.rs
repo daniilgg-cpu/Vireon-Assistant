@@ -287,6 +287,8 @@ fn rotate_step(keys_len: usize, current: usize) -> usize {
     }
 }
 
+type KeySwitch<'a> = &'a mut dyn FnMut(usize, String);
+
 fn request_chat_keys(
     cfg: &ModelCfg,
     messages: &[(String, String)],
@@ -971,7 +973,7 @@ fn tts_endpoint(url: &str) -> String {
     if !u.starts_with("http://") && !u.starts_with("https://") {
         u = format!("http://{u}");
     }
-    let mut u = u.trim_end_matches('/').to_string();
+    let u = u.trim_end_matches('/').to_string();
     if u.ends_with("/audio/speech") {
         return u;
     }
@@ -1007,7 +1009,7 @@ fn tts_speak(text: &str, settings: &AppSettings) {
     if settings.tts_source == "api" && !settings.tts_key.trim().is_empty() {
         req = req.set("Authorization", &format!("Bearer {}", settings.tts_key.trim()));
     }
-    let mut resp = match req.send_json(body) {
+    let resp = match req.send_json(body) {
         Ok(resp) => resp,
         Err(_) => return,
     };
@@ -2620,13 +2622,12 @@ fn user_msg_blocks(text: &str, files: &[AttachedFile]) -> ModelRc<Block> {
 }
 
 static APP_UI: std::sync::OnceLock<slint::Weak<AppWindow>> = std::sync::OnceLock::new();
-static APP_MODELS: std::sync::OnceLock<Rc<VecModel<ModelInfo>>> = std::sync::OnceLock::new();
 static APP_SETTINGS: std::sync::OnceLock<Arc<Mutex<AppSettings>>> = std::sync::OnceLock::new();
 
 fn toggle_voice_recording(
     ui: &AppWindow,
     ui_weak: &slint::Weak<AppWindow>,
-    models: &Rc<VecModel<ModelInfo>>,
+    models: &VecModel<ModelInfo>,
     settings: &Arc<Mutex<AppSettings>>,
 ) {
     let mut guard = voice_state().lock().unwrap();
@@ -2777,12 +2778,14 @@ fn toggle_voice_recording(
 
 fn ui_toggle_voice() {
     let _ = slint::invoke_from_event_loop(|| {
-        let (Some(ui_weak), Some(models), Some(settings)) =
-            (APP_UI.get(), APP_MODELS.get(), APP_SETTINGS.get())
-        else {
+        let (Some(ui_weak), Some(settings)) = (APP_UI.get(), APP_SETTINGS.get()) else {
             return;
         };
         if let Some(ui) = ui_weak.upgrade() {
+            let model_rc = ui.get_connected_models();
+            let Some(models) = model_rc.as_any().downcast_ref::<VecModel<ModelInfo>>() else {
+                return;
+            };
             toggle_voice_recording(&ui, ui_weak, models, settings);
         }
     });
@@ -2970,7 +2973,6 @@ fn main() -> Result<(), slint::PlatformError> {
     refresh_sidebar(&ui, &sessions.lock().unwrap(), active.get());
 
     let _ = APP_UI.set(ui.as_weak());
-    let _ = APP_MODELS.set(models.clone());
     let _ = APP_SETTINGS.set(app_settings.clone());
     {
         let ui_weak_tray = ui.as_weak();
@@ -3533,7 +3535,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let settings_voice = app_settings.clone();
     ui.on_toggle_voice(move || {
         let ui = ui_weak.upgrade().unwrap();
-        toggle_voice_recording(&ui, &ui_weak, &models_voice, &settings_voice);
+        toggle_voice_recording(&ui, &ui_weak, models_voice.as_ref(), &settings_voice);
     });
 
     let ui_weak = ui.as_weak();

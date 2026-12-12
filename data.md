@@ -52,16 +52,19 @@ Vireon-Assistant — настольный **ассистент по типу Д�
 Весь Rust-код — один монолит `src/main.rs` (~4200 строк), весь UI — `ui/app-window.slint`
 (~3900 строк). Построчная карта — в [`map.md`](map.md). Ключевые точки:
 
-- `src/main.rs:~2299` — statics `APP_UI`/`APP_MODELS`/`APP_SETTINGS` (`OnceLock`), через которые
-  трей и хоткей-поток достают состояние UI.
-- `src/main.rs:~2303` — `toggle_voice_recording(&ui, &ui_weak, &models, &settings)` — единая
+- `src/main.rs:~290` — `type KeySwitch<'a> = &'a mut dyn FnMut(usize, String)` — тип колбэка
+  ротации API-ключей (`request_chat_keys` / `request_chat_stream_keys`).
+- `src/main.rs:~2624` — statics `APP_UI`/`APP_SETTINGS` (`OnceLock`), через которые
+  трей и хоткей-поток достают состояние UI. Моделей среди statics нет: `Rc<VecModel>` не `Sync`,
+  поэтому список моделей берётся из UI — `ui.get_connected_models().as_any().downcast_ref::<VecModel<ModelInfo>>()`.
+- `src/main.rs:~2628` — `toggle_voice_recording(&ui, &ui_weak, &models, &settings)` — единая
   функция старта/стопа записи; её вызывает и кнопка-микрофон, и трей, и F1.
-- `src/main.rs:~2445` — `ui_toggle_voice()` / `ui_show_window()`: из чужих потоков изменения UI
+- `src/main.rs:~2780` — `ui_toggle_voice()` / `ui_show_window()`: из чужих потоков изменения UI
   делаются только через `slint::invoke_from_event_loop` (внутри замыкания statics читаются
   заново — нельзя захватывать `&Rc` в Send-замыкание).
-- `src/main.rs:~2490` — `AssistantTray: ksni::Tray` — иконка 32×32 ARGB (медный круг,
+- `src/main.rs:~2820` — `AssistantTray: ksni::Tray` — иконка 32×32 ARGB (медный круг,
   `tray_icon_pixmap()`), меню «Показать окно / Запись голоса (F1) / Выход».
-- `src/main.rs:~2545` — `spawn_tray()` (`ksni::TrayService::new(...).spawn()`) и
+- `src/main.rs:~2870` — `spawn_tray()` (`ksni::TrayService::new(...).spawn()`) и
   `spawn_f1_hotkey()` (поток: `GlobalHotKeyManager::new()`, `HotKey::new(None, Code::F1)`,
   поллинг `GlobalHotKeyEvent::receiver().recv()`, реакция только на `HotKeyState::Pressed`).
 - `fn main()` — после восстановления чатов: регистрация statics, `ui.window().on_close_requested`

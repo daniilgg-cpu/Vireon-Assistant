@@ -44,10 +44,10 @@ Vireon-Assistant/
 | 1430–1550 | `load_chat_into_ui`, `is_local_url`, `refresh_sidebar` (только чаты), `trs`/`trf` (локализация) |
 | 1550–1900 | Настройки: `AppSettings` (фразы-тексты + TTS-поля), `save_settings`, `load_settings`, `refresh_phrases_ui`, `refresh_tts_ui`, кэш ответов |
 | 1900–2400 | Темы: `Palette`, 4 палитры, `apply_theme`; `system_prompt_for`, `merge_system_prompts` |
-| ~2299 | **`static APP_UI/APP_MODELS/APP_SETTINGS`** (OnceLock для трея/хоткея) |
-| ~2303 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1) |
-| ~2445 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
-| ~2470 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
+| ~2624 | **`static APP_UI/APP_SETTINGS`** (OnceLock для трея/хоткея; модели берутся из `ui.get_connected_models()`) |
+| ~2628 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1) |
+| ~2780 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
+| ~2803 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
 | ~2490 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
 | ~2545 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
 | ~2565 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков, close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
@@ -60,7 +60,7 @@ Vireon-Assistant/
 | `import` + `Theme` | Палитры, `export global Theme` (4 темы) |
 | `export global L10n` | Локализация RU/EN (`tr()`) |
 | Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), TabButton, MsgBlock, ChatBubble, SidebarItem и пр. |
-| `AppWindow` (~строка 3217, title: "Vireon Assistant") | Маленькое окно (preferred 600×700, min 500×560). Свойства: current-tab, selected-model, settings-open, chat-history, sidebar-items, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
+| `AppWindow` (~строка 3234, title: "Vireon Assistant") | Маленькое окно (preferred 600×700, min 500×560). Свойства: current-tab, selected-model, settings-open, chat-history, sidebar-items, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
 | Колбэки | send-message, toggle-voice, new-chat, sidebar-click, delete-chat, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, greeting-changed, ack-changed, tts-changed и др. (полный список — data.md) |
 | Страница «Готовые фразы» | Toggle включения, кол-во приветствий (1–5), 5 текстовых слотов приветствий (FieldInput), фраза «Включаю» (FieldInput); фразы сохраняются в settings.json и подставляются в системный промпт |
 | Страница «Озвучка (TTS)» | Toggle включения, источник: Локально / API (ключ), URL сервера (/v1/audio/speech), API-ключ, модель озвучки, голос, кнопка «Сохранить» |
