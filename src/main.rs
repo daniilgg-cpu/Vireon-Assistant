@@ -966,6 +966,70 @@ fn phrase_intent(text: &str) -> i32 {
     }
 }
 
+fn tts_endpoint(url: &str) -> String {
+    let mut u = url.trim().to_string();
+    if !u.starts_with("http://") && !u.starts_with("https://") {
+        u = format!("http://{u}");
+    }
+    let mut u = u.trim_end_matches('/').to_string();
+    if u.ends_with("/audio/speech") {
+        return u;
+    }
+    if u.ends_with("/v1") {
+        format!("{u}/audio/speech")
+    } else {
+        format!("{u}/v1/audio/speech")
+    }
+}
+
+fn tts_speak(text: &str, settings: &AppSettings) {
+    if !settings.tts_enabled || text.trim().is_empty() {
+        return;
+    }
+    let url = tts_endpoint(&settings.tts_url);
+    if settings.tts_url.trim().is_empty() {
+        return;
+    }
+    let model = if settings.tts_model.trim().is_empty() {
+        "tts-1"
+    } else {
+        settings.tts_model.trim()
+    };
+    let mut body = serde_json::json!({
+        "model": model,
+        "input": text,
+        "response_format": "mp3",
+    });
+    if !settings.tts_voice.trim().is_empty() {
+        body["voice"] = serde_json::json!(settings.tts_voice.trim());
+    }
+    let mut req = ureq::post(&url).timeout(Duration::from_secs(120));
+    if settings.tts_source == "api" && !settings.tts_key.trim().is_empty() {
+        req = req.set("Authorization", &format!("Bearer {}", settings.tts_key.trim()));
+    }
+    let mut resp = match req.send_json(body) {
+        Ok(resp) => resp,
+        Err(_) => return,
+    };
+    let mut bytes = Vec::new();
+    if resp.into_reader().read_to_end(&mut bytes).is_err() || bytes.is_empty() {
+        return;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("vireon-assistant-tts-{stamp}.mp3"));
+    if std::fs::write(&path, &bytes).is_ok() {
+        play_audio_file(&path.to_string_lossy());
+        let path2 = path.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(30));
+            let _ = std::fs::remove_file(&path2);
+        });
+    }
+}
+
 fn maybe_play_phrase(text: &str, settings: &AppSettings) {
     if !settings.phrases_enabled {
         return;
@@ -976,7 +1040,7 @@ fn maybe_play_phrase(text: &str, settings: &AppSettings) {
                 .phrases_greetings
                 .iter()
                 .take(settings.phrases_greeting_count.clamp(1, 5))
-                .filter(|p| !p.is_empty())
+                .filter(|p| !p.trim().is_empty())
                 .collect();
             if pool.is_empty() {
                 return;
@@ -986,15 +1050,62 @@ fn maybe_play_phrase(text: &str, settings: &AppSettings) {
                 .map(|d| d.subsec_nanos() as usize)
                 .unwrap_or(0)
                 % pool.len();
-            play_audio_file(pool[idx]);
+            tts_speak(pool[idx], settings);
         }
         2 => {
-            if !settings.phrases_ack.is_empty() {
-                play_audio_file(&settings.phrases_ack);
+            if !settings.phrases_ack.trim().is_empty() {
+                tts_speak(&settings.phrases_ack, settings);
             }
         }
         _ => {}
     }
+}
+
+fn phrases_prompt(s: &AppSettings) -> Option<String> {
+    if !s.phrases_enabled {
+        return None;
+    }
+    let greetings: Vec<&str> = s
+        .phrases_greetings
+        .iter()
+        .take(s.phrases_greeting_count.clamp(1, 5))
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .collect();
+    let ack = s.phrases_ack.trim();
+    if greetings.is_empty() && ack.is_empty() {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if !greetings.is_empty() {
+        let list = greetings
+            .iter()
+            .enumerate()
+            .map(|(i, g)| format!("{}. \"{}\"", i + 1, g))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if s.lang_en {
+            parts.push(format!(
+                "When the user greets you, start your reply with exactly one of these phrases (choose randomly, do not modify them): {list}"
+            ));
+        } else {
+            parts.push(format!(
+                "Когда пользователь приветствует тебя, начни ответ ровно с одной из этих фраз (выбирай случайно, не изменяя их): {list}"
+            ));
+        }
+    }
+    if !ack.is_empty() {
+        if s.lang_en {
+            parts.push(format!(
+                "When the user asks you to perform an action, start your reply with the phrase \"{ack}\"."
+            ));
+        } else {
+            parts.push(format!(
+                "Когда пользователь просит что-то сделать, начни ответ с фразы \"{ack}\"."
+            ));
+        }
+    }
+    Some(parts.join(" "))
 }
 
 fn request_transcription(
@@ -1373,27 +1484,23 @@ fn attachments() -> &'static Mutex<Vec<AttachedFile>> {
     V.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-fn phrase_display(path: &str) -> slint::SharedString {
-    if path.is_empty() {
-        return trs("Файл не выбран", "No file").into();
-    }
-    std::path::Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string())
-        .into()
-}
-
 fn refresh_phrases_ui(ui: &AppWindow, s: &AppSettings) {
     let items: Vec<slint::SharedString> = (0..5)
-        .map(|i| {
-            phrase_display(s.phrases_greetings.get(i).map(|x| x.as_str()).unwrap_or(""))
-        })
+        .map(|i| s.phrases_greetings.get(i).map(|x| x.as_str()).unwrap_or("").to_string().into())
         .collect();
     ui.set_phrases_list(ModelRc::from(Rc::new(VecModel::from(items))));
-    ui.set_ack_name(phrase_display(&s.phrases_ack));
+    ui.set_ack_text(s.phrases_ack.clone().into());
     ui.set_phrases_enabled(s.phrases_enabled);
     ui.set_phrases_count_text(format!("{}", s.phrases_greeting_count).into());
+}
+
+fn refresh_tts_ui(ui: &AppWindow, s: &AppSettings) {
+    ui.set_tts_enabled(s.tts_enabled);
+    ui.set_tts_source(s.tts_source.clone().into());
+    ui.set_tts_url_text(s.tts_url.clone().into());
+    ui.set_tts_key_text(s.tts_key.clone().into());
+    ui.set_tts_model_text(s.tts_model.clone().into());
+    ui.set_tts_voice_text(s.tts_voice.clone().into());
 }
 
 fn refresh_attachments(ui: &AppWindow) {
@@ -1700,6 +1807,12 @@ struct AppSettings {
     phrases_greeting_count: usize,
     phrases_greetings: Vec<String>,
     phrases_ack: String,
+    tts_enabled: bool,
+    tts_source: String,
+    tts_url: String,
+    tts_key: String,
+    tts_model: String,
+    tts_voice: String,
     sys_default: PromptEntry,
     model_prompts: std::collections::BTreeMap<String, PromptEntry>,
     models: Vec<StoredModel>,
@@ -1720,6 +1833,12 @@ impl Default for AppSettings {
             phrases_greeting_count: 3,
             phrases_greetings: Vec::new(),
             phrases_ack: String::new(),
+            tts_enabled: false,
+            tts_source: "local".to_string(),
+            tts_url: "http://127.0.0.1:8000".to_string(),
+            tts_key: String::new(),
+            tts_model: String::new(),
+            tts_voice: String::new(),
             sys_default: PromptEntry {
                 enabled: false,
                 text: String::new(),
@@ -1815,6 +1934,12 @@ fn save_settings(s: &AppSettings) {
         "phrases_greeting_count": s.phrases_greeting_count,
         "phrases_greetings": s.phrases_greetings,
         "phrases_ack": s.phrases_ack,
+        "tts_enabled": s.tts_enabled,
+        "tts_source": s.tts_source,
+        "tts_url": s.tts_url,
+        "tts_key": s.tts_key,
+        "tts_model": s.tts_model,
+        "tts_voice": s.tts_voice,
         "sys_default": prompts(&s.sys_default),
         "model_prompts": s
             .model_prompts
@@ -2009,6 +2134,41 @@ fn load_settings() -> AppSettings {
         },
         phrases_ack: doc
             .get("phrases_ack")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string(),
+        tts_enabled: doc
+            .get("tts_enabled")
+            .and_then(|t| t.as_bool())
+            .unwrap_or(false),
+        tts_source: {
+            let v = doc
+                .get("tts_source")
+                .and_then(|t| t.as_str())
+                .unwrap_or("local");
+            if v == "api" {
+                "api".to_string()
+            } else {
+                "local".to_string()
+            }
+        },
+        tts_url: doc
+            .get("tts_url")
+            .and_then(|t| t.as_str())
+            .unwrap_or("http://127.0.0.1:8000")
+            .to_string(),
+        tts_key: doc
+            .get("tts_key")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string(),
+        tts_model: doc
+            .get("tts_model")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string(),
+        tts_voice: doc
+            .get("tts_voice")
             .and_then(|t| t.as_str())
             .unwrap_or("")
             .to_string(),
@@ -2794,6 +2954,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         ui.set_voice_model(s.voice_model.clone().into());
         refresh_phrases_ui(&ui, &s);
+        refresh_tts_ui(&ui, &s);
     }
     if !ui.get_opt_open_last() {
         sessions.lock().unwrap().push(ChatSession {
@@ -3532,6 +3693,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let snapshot = sessions_send.lock().unwrap()[send_idx].messages.clone();
         let sys_prompt = merge_system_prompts(&[
             system_prompt_for(&settings_send.lock().unwrap(), &cfg.name),
+            phrases_prompt(&settings_send.lock().unwrap()),
         ]);
         let mut msgs = with_system_prompt(&snapshot, sys_prompt.as_deref());
         let ui_weak2 = ui_weak.clone();
@@ -3609,6 +3771,13 @@ fn main() -> Result<(), slint::PlatformError> {
                             refresh_sidebar(&ui, &sessions_answer.lock().unwrap(), active_now);
                             save_sessions(&sessions_answer.lock().unwrap(), active_now);
                             ui.set_status("".into());
+                            {
+                                let answer_tts = answer.clone();
+                                let settings_tts = settings_send.clone();
+                                thread::spawn(move || {
+                                    tts_speak(answer_tts.trim(), &settings_tts.lock().unwrap());
+                                });
+                            }
                         }
                         Err(e) => {
                             ui.set_status(trf("Ошибка: {}", "Error: {}", &[&e]).into());
@@ -3713,65 +3882,42 @@ fn main() -> Result<(), slint::PlatformError> {
         s.phrases_greeting_count = n;
         ui.set_phrases_count_text(format!("{n}").into());
         save_settings(&s);
-    });
-
-    let settings_pick_g = app_settings.clone();
-    let ui_pick_g = ui.as_weak();
-    ui.on_pick_greeting(move |idx| {
-        let Some(ui) = ui_pick_g.upgrade() else {
-            return;
-        };
-        let i = idx.clamp(0, 4) as usize;
-        if let Some(p) = ask_open_file_path() {
-            let mut s = settings_pick_g.lock().unwrap();
-            while s.phrases_greetings.len() < 5 {
-                s.phrases_greetings.push(String::new());
-            }
-            s.phrases_greetings[i] = p.to_string_lossy().to_string();
-            save_settings(&s);
-            refresh_phrases_ui(&ui, &s);
-        }
-    });
-
-    let settings_clear_g = app_settings.clone();
-    let ui_clear_g = ui.as_weak();
-    ui.on_clear_greeting(move |idx| {
-        let Some(ui) = ui_clear_g.upgrade() else {
-            return;
-        };
-        let i = idx.clamp(0, 4) as usize;
-        let mut s = settings_clear_g.lock().unwrap();
-        if let Some(slot) = s.phrases_greetings.get_mut(i) {
-            *slot = String::new();
-        }
-        save_settings(&s);
         refresh_phrases_ui(&ui, &s);
     });
 
-    let settings_pick_a = app_settings.clone();
-    let ui_pick_a = ui.as_weak();
-    ui.on_pick_ack(move || {
-        let Some(ui) = ui_pick_a.upgrade() else {
-            return;
-        };
-        if let Some(p) = ask_open_file_path() {
-            let mut s = settings_pick_a.lock().unwrap();
-            s.phrases_ack = p.to_string_lossy().to_string();
-            save_settings(&s);
-            refresh_phrases_ui(&ui, &s);
+    let settings_gtext = app_settings.clone();
+    ui.on_greeting_changed(move |idx, text| {
+        let i = idx.clamp(0, 4) as usize;
+        let mut s = settings_gtext.lock().unwrap();
+        while s.phrases_greetings.len() < 5 {
+            s.phrases_greetings.push(String::new());
         }
+        s.phrases_greetings[i] = text.trim().to_string();
+        save_settings(&s);
     });
 
-    let settings_clear_a = app_settings.clone();
-    let ui_clear_a = ui.as_weak();
-    ui.on_clear_ack(move || {
-        let Some(ui) = ui_clear_a.upgrade() else {
+    let settings_atext = app_settings.clone();
+    ui.on_ack_changed(move |text| {
+        let mut s = settings_atext.lock().unwrap();
+        s.phrases_ack = text.trim().to_string();
+        save_settings(&s);
+    });
+
+    let settings_tts = app_settings.clone();
+    let ui_tts = ui.as_weak();
+    ui.on_tts_changed(move || {
+        let Some(ui) = ui_tts.upgrade() else {
             return;
         };
-        let mut s = settings_clear_a.lock().unwrap();
-        s.phrases_ack = String::new();
+        let mut s = settings_tts.lock().unwrap();
+        s.tts_enabled = ui.get_tts_enabled();
+        let src = ui.get_tts_source().to_string();
+        s.tts_source = if src == "api" { "api".to_string() } else { "local".to_string() };
+        s.tts_url = ui.get_tts_url_text().trim().to_string();
+        s.tts_key = ui.get_tts_key_text().trim().to_string();
+        s.tts_model = ui.get_tts_model_text().trim().to_string();
+        s.tts_voice = ui.get_tts_voice_text().trim().to_string();
         save_settings(&s);
-        refresh_phrases_ui(&ui, &s);
     });
 
     let settings_def = app_settings.clone();

@@ -157,14 +157,27 @@ export global L10n {
         if (s == "Модель распознавания речи") { return "Speech recognition model"; }
         if (s == "Голосовой ввод: имя STT-модели на сервере выбранной модели (напр. whisper-1, whisper-large-v3)") { return "Voice input: STT model name on the selected model's server (e.g. whisper-1, whisper-large-v3)"; }
         if (s == "Готовые фразы") { return "Canned phrases"; }
-        if (s == "Звуковые ответы ассистента файлами-фразами") { return "Sound replies played from phrase files"; }
+        if (s == "Текстовые фразы, которые нейросеть использует в ответах") { return "Text phrases the AI uses in its replies"; }
         if (s == "Готовые фразы включены") { return "Canned phrases enabled"; }
         if (s == "Кол-во приветствий (1-5)") { return "Greeting count (1-5)"; }
         if (s == "Приветствие") { return "Greeting"; }
-        if (s == "Выбрать") { return "Pick"; }
+        if (s == "Например: Слушаю, хозяин") { return "e.g. Yes, master?"; }
+        if (s == "Например: Включаю") { return "e.g. On it"; }
         if (s == "Включаю (действие)") { return "On it (action)"; }
-        if (s == "Файл не выбран") { return "No file"; }
-        if (s == "Форматы mp3/wav/ogg — воспроизведение через mpv, ffplay, sox (play) или paplay. Приветствие проигрывается, когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.") { return "mp3/wav/ogg supported — played via mpv, ffplay, sox (play) or paplay. A greeting plays when the user says hello; the “On it” phrase plays when the user asks to do something."; }
+        if (s == "Фразы сохраняются на ПК и автоматически подставляются в системный промпт — нейросеть сама выведет их в ответ. Приветствие произносится (через озвучку), когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.") { return "Phrases are saved on the PC and injected into the system prompt — the AI outputs them in replies. A greeting is spoken (via TTS) when the user says hello; the “On it” phrase when the user asks to do something."; }
+        if (s == "Озвучка (TTS)") { return "Voice (TTS)"; }
+        if (s == "Выбор модели озвучки — локально или по API-ключу") { return "TTS model — local server or API key"; }
+        if (s == "Озвучка включена") { return "TTS enabled"; }
+        if (s == "Локально") { return "Local"; }
+        if (s == "API (ключ)") { return "API (key)"; }
+        if (s == "Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)") { return "TTS server URL (OpenAI-compatible /v1/audio/speech)"; }
+        if (s == "API-ключ (только для режима API)") { return "API key (API mode only)"; }
+        if (s == "Ключ (Bearer)") { return "Key (Bearer)"; }
+        if (s == "Модель озвучки") { return "TTS model"; }
+        if (s == "Например: qwen-tts, tts-1") { return "e.g. qwen-tts, tts-1"; }
+        if (s == "Голос (необязательно)") { return "Voice (optional)"; }
+        if (s == "Например: alloy, Eve") { return "e.g. alloy, Eve"; }
+        if (s == "Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. Ответ ассистента и готовые фразы озвучиваются автоматически.") { return "Local — keyless server (e.g. local Qwen TTS). API — remote service with a Bearer key. Assistant replies and canned phrases are spoken automatically."; }
         if (s == "Модель") { return "Model"; }
         if (s == "Видимость в чате") { return "Visible in chat"; }
         if (s == "Улучшение промптов перед отправкой модели") { return "Prompt improvement before sending to the model"; }
@@ -602,6 +615,7 @@ component IconButton inherits Rectangle {
 component FieldInput inherits Rectangle {
     in property <string> placeholder;
     in-out property <string> text <=> input.text;
+    callback edited(string /* text */);
 
     height: 34px;
     border-radius: 8px;
@@ -625,6 +639,7 @@ component FieldInput inherits Rectangle {
                 font-size: 12.5px;
                 color: Theme.text;
                 single-line: true;
+                edited(text) => { root.edited(text); }
             }
 
             if input.text == "" && !input.has-focus: Text {
@@ -1745,6 +1760,16 @@ component SettingsView inherits Rectangle {
     in-out property <string> prompt-model-text;
     in-out property <bool> prompt-model-on;
     in-out property <string> voice-model: "";
+    in-out property <bool> phrases-enabled;
+    in-out property <string> phrases-count-text;
+    in-out property <[string]> phrases-list;
+    in-out property <string> ack-text;
+    in-out property <bool> tts-enabled;
+    in-out property <string> tts-source;
+    in-out property <string> tts-url-text;
+    in-out property <string> tts-key-text;
+    in-out property <string> tts-model-text;
+    in-out property <string> tts-voice-text;
     callback add-model(string /* name */, string /* id */, string /* url */, string /* key */, string /* power */);
     callback voice-changed(string /* model */);
     callback refresh-models(string /* url */, string /* key */);
@@ -1762,6 +1787,11 @@ component SettingsView inherits Rectangle {
     callback save-default-prompt(string /* text */, bool /* enabled */);
     callback select-prompt-model(string /* name */);
     callback save-model-prompt(string /* name */, string /* text */, bool /* enabled */);
+    callback phrases-changed;
+    callback greet-count-changed(string /* count */);
+    callback greeting-changed(int /* slot 0-4 */, string /* text */);
+    callback ack-changed(string /* text */);
+    callback tts-changed;
     callback close;
 
     property <bool> models-open: true;
@@ -1793,6 +1823,7 @@ component SettingsView inherits Rectangle {
                 : root.page == "lang" ? L10n.tr("Язык интерфейса")
                 : root.page == "behavior" ? L10n.tr("Поведение приложения")
                 : root.page == "phrases" ? L10n.tr("Готовые фразы")
+                : root.page == "tts" ? L10n.tr("Озвучка (TTS)")
                 : root.page == "prompt" ? L10n.tr("Системный промпт")
                 : root.page == "chatgen" ? L10n.tr("Чат и генерация")
                 : L10n.tr("Модели");
@@ -1807,7 +1838,8 @@ component SettingsView inherits Rectangle {
             text: root.page == "theme" ? L10n.tr("Четыре темы оформления — Жемчуг и Сакура, тёмные и светлые")
                 : root.page == "lang" ? L10n.tr("Русский или English")
                 : root.page == "behavior" ? L10n.tr("Как приложение ведёт себя при работе")
-                : root.page == "phrases" ? L10n.tr("Звуковые ответы ассистента файлами-фразами")
+                : root.page == "phrases" ? L10n.tr("Текстовые фразы, которые нейросеть использует в ответах")
+                : root.page == "tts" ? L10n.tr("Выбор модели озвучки — локально или по API-ключу")
                 : root.page == "prompt" ? L10n.tr("Системные инструкции для моделей")
                 : root.page == "chatgen" ? L10n.tr("Параметры генерации ответов")
                 : L10n.tr("Подключение AI-моделей (OpenAI-совместимый API)");
@@ -2124,7 +2156,7 @@ component SettingsView inherits Rectangle {
                 Rectangle { height: 4px; }
 
                 for slot[i] in root.phrases-list: HorizontalLayout {
-                    height: 28px;
+                    height: 30px;
                     spacing: 12px;
 
                     Text {
@@ -2135,32 +2167,17 @@ component SettingsView inherits Rectangle {
                         color: Theme.text;
                     }
 
-                    Text {
+                    FieldInput {
                         horizontal-stretch: 1;
+                        height: 30px;
+                        placeholder: L10n.tr("Например: Слушаю, хозяин");
                         text: slot;
-                        font-size: 11.5px;
-                        vertical-alignment: center;
-                        color: Theme.text-dim;
-                        overflow: elide;
-                    }
-
-                    CopperButton {
-                        width: 84px;
-                        height: 26px;
-                        label: L10n.tr("Выбрать");
-                        clicked => { root.pick-greeting(i); }
-                    }
-
-                    CopperButton {
-                        width: 34px;
-                        height: 26px;
-                        label: "×";
-                        clicked => { root.clear-greeting(i); }
+                        edited(t) => { root.greeting-changed(i, t); }
                     }
                 }
 
                 HorizontalLayout {
-                    height: 28px;
+                    height: 30px;
                     spacing: 12px;
 
                     Text {
@@ -2171,32 +2188,147 @@ component SettingsView inherits Rectangle {
                         color: Theme.text;
                     }
 
-                    Text {
+                    FieldInput {
                         horizontal-stretch: 1;
-                        text: root.ack-name;
-                        font-size: 11.5px;
-                        vertical-alignment: center;
-                        color: Theme.text-dim;
-                        overflow: elide;
-                    }
-
-                    CopperButton {
-                        width: 84px;
-                        height: 26px;
-                        label: L10n.tr("Выбрать");
-                        clicked => { root.pick-ack(); }
-                    }
-
-                    CopperButton {
-                        width: 34px;
-                        height: 26px;
-                        label: "×";
-                        clicked => { root.clear-ack(); }
+                        height: 30px;
+                        placeholder: L10n.tr("Например: Включаю");
+                        text: root.ack-text;
+                        edited(t) => { root.ack-changed(t); }
                     }
                 }
 
                 Text {
-                    text: L10n.tr("Форматы mp3/wav/ogg — воспроизведение через mpv, ffplay, sox (play) или paplay. Приветствие проигрывается, когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.");
+                    text: L10n.tr("Фразы сохраняются на ПК и автоматически подставляются в системный промпт — нейросеть сама выведет их в ответ. Приветствие произносится (через озвучку), когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // ===== Страница «Озвучка» =====
+        if root.page == "tts": Rectangle {
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Озвучка (TTS)");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Озвучка включена");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.tts-enabled;
+                        toggled => { root.tts-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 38px;
+                    spacing: 10px;
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("Локально");
+                        active: root.tts-source == "local";
+                        pick => { root.tts-source = "local"; root.tts-changed(); }
+                    }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("API (ключ)");
+                        active: root.tts-source == "api";
+                        pick => { root.tts-source = "api"; root.tts-changed(); }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: "http://127.0.0.1:8000";
+                    text <=> root.tts-url-text;
+                    edited(t) => { root.tts-changed(); }
+                }
+
+                Text {
+                    text: L10n.tr("API-ключ (только для режима API)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                    visible: root.tts-source == "api";
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: L10n.tr("Ключ (Bearer)");
+                    text <=> root.tts-key-text;
+                    edited(t) => { root.tts-changed(); }
+                    visible: root.tts-source == "api";
+                }
+
+                Text {
+                    text: L10n.tr("Модель озвучки");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: L10n.tr("Например: qwen-tts, tts-1");
+                    text <=> root.tts-model-text;
+                    edited(t) => { root.tts-changed(); }
+                }
+
+                Text {
+                    text: L10n.tr("Голос (необязательно)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: L10n.tr("Например: alloy, Eve");
+                    text <=> root.tts-voice-text;
+                    edited(t) => { root.tts-changed(); }
+                }
+
+                CopperButton {
+                    width: 120px;
+                    height: 30px;
+                    label: L10n.tr("Сохранить");
+                    clicked => { root.tts-changed(); }
+                }
+
+                Text {
+                    text: L10n.tr("Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. Ответ ассистента и готовые фразы озвучиваются автоматически.");
                     font-size: 11px;
                     color: Theme.text-dim;
                     wrap: word-wrap;
@@ -3208,16 +3340,18 @@ component SettingsView inherits Rectangle {
         }
     }
 }
+    }
+}
 
 // ---------- Главное окно ----------
 
 
 export component AppWindow inherits Window {
     title: "Vireon Assistant";
-    preferred-width: 1080px;
-    preferred-height: 680px;
-    min-width: 880px;
-    min-height: 580px;
+    preferred-width: 600px;
+    preferred-height: 700px;
+    min-width: 500px;
+    min-height: 560px;
     background: @linear-gradient(165deg, Theme.bg-grad-1 0%, Theme.bg-grad-2 55%, Theme.bg-grad-3 100%);
 
     in-out property <int> current-tab: 0;
@@ -3257,7 +3391,13 @@ export component AppWindow inherits Window {
     in-out property <bool> phrases-enabled: false;
     in-out property <string> phrases-count-text: "3";
     in-out property <[string]> phrases-list;
-    in-out property <string> ack-name: "";
+    in-out property <string> ack-text: "";
+    in-out property <bool> tts-enabled: false;
+    in-out property <string> tts-source: "local";
+    in-out property <string> tts-url-text: "";
+    in-out property <string> tts-key-text: "";
+    in-out property <string> tts-model-text: "";
+    in-out property <string> tts-voice-text: "";
     in-out property <string> draft-text: "";
     in-out property <[AttachInfo]> attachments;
 
@@ -3289,10 +3429,9 @@ export component AppWindow inherits Window {
     callback voice-changed(string /* model */);
     callback phrases-changed;
     callback greet-count-changed(string /* count */);
-    callback pick-greeting(int /* slot 0-4 */);
-    callback clear-greeting(int /* slot 0-4 */);
-    callback pick-ack;
-    callback clear-ack;
+    callback greeting-changed(int /* slot 0-4 */, string /* text */);
+    callback ack-changed(string /* text */);
+    callback tts-changed;
 
 
     out property <length> chat-view-height: wv.chat-view-height;
@@ -3478,6 +3617,8 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                }
+
                 if root.settings-open: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 0;
@@ -3559,6 +3700,12 @@ export component AppWindow inherits Window {
                         label: L10n.tr("Готовые фразы");
                         active: root.settings-page == "phrases";
                         open => { root.settings-page = "phrases"; }
+                    }
+                    NavItem {
+                        vertical-stretch: 0;
+                        label: L10n.tr("Озвучка (TTS)");
+                        active: root.settings-page == "tts";
+                        open => { root.settings-page = "tts"; }
                     }
 
                     Rectangle { vertical-stretch: 0; height: 16px; }
@@ -3661,7 +3808,7 @@ export component AppWindow inherits Window {
                 remove-attachment(i) => { root.remove-attachment(i); }
             }
 
-            if root.settings-open: SettingsView {            if root.settings-open: SettingsView {
+            if root.settings-open: SettingsView {
                 width: 100%;
                 height: 100%;
                 page: root.settings-page;
@@ -3706,6 +3853,21 @@ export component AppWindow inherits Window {
                 save-default-prompt(text, enabled) => { root.save-default-prompt(text, enabled); }
                 select-prompt-model(name) => { root.select-prompt-model(name); }
                 save-model-prompt(name, text, enabled) => { root.save-model-prompt(name, text, enabled); }
+                phrases-enabled <=> root.phrases-enabled;
+                phrases-count-text <=> root.phrases-count-text;
+                phrases-list <=> root.phrases-list;
+                ack-text <=> root.ack-text;
+                phrases-changed => { root.phrases-changed(); }
+                greet-count-changed(t) => { root.greet-count-changed(t); }
+                greeting-changed(i, t) => { root.greeting-changed(i, t); }
+                ack-changed(t) => { root.ack-changed(t); }
+                tts-enabled <=> root.tts-enabled;
+                tts-source <=> root.tts-source;
+                tts-url-text <=> root.tts-url-text;
+                tts-key-text <=> root.tts-key-text;
+                tts-model-text <=> root.tts-model-text;
+                tts-voice-text <=> root.tts-voice-text;
+                tts-changed => { root.tts-changed(); }
                 close => { root.settings-open = false; }
             }
         }
