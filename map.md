@@ -38,6 +38,7 @@ Vireon-Assistant/
 | 745–880 | Системные диалоги файлов (zenity/kdialog): `pick_open_file` и др. |
 | 880–1160 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
 | 1160–1230 | `voice_state()`, `VoiceRec`, `normalize_audio_endpoint` |
+| 1230–1330 | Готовые фразы: `play_audio_file` (mpv/ffplay/sox/paplay), `phrase_intent` (приветствие/действие), `maybe_play_phrase`, `phrase_display`, `refresh_phrases_ui` |
 | 1230–1350 | Вложения: `collect_attachments`, `refresh_attachments` |
 | 1350–1430 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
 | 1430–1550 | `load_chat_into_ui`, `is_local_url`, `refresh_sidebar` (только чаты), `trs`/`trf` (локализация) |
@@ -60,11 +61,12 @@ Vireon-Assistant/
 | `export global L10n` | Локализация RU/EN (`tr()`) |
 | Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), TabButton, MsgBlock, ChatBubble, SidebarItem и пр. |
 | `AppWindow` (~строка 3048, title: "Vireon Assistant") | Свойства: current-tab, selected-model, settings-open, chat-history, sidebar-items, voice-recording, draft-text, attachments… |
-| Колбэки | send-message, toggle-voice, new-chat, sidebar-click, delete-chat, refresh-models, add/remove/edit-model, theme/lang/opts-changed и др. (полный список — data.md) |
+| Колбэки | send-message, toggle-voice, new-chat, sidebar-click, delete-chat, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, pick/clear-greeting, pick/clear-ack и др. (полный список — data.md) |
+| Страница «Готовые фразы» | Toggle включения, кол-во приветствий (1–5), 5 слотов с выбором файлов, фраза «Включаю», подсказка о форматах |
 
 ## Данные во время выполнения
 
-- `~/.local/share/vireon-assistant/settings.json` — настройки (модели, ключи, тема, голос)
+- `~/.local/share/vireon-assistant/settings.json` — настройки (модели, ключи, тема, голос, фразы)
 - `~/.local/share/vireon-assistant/sessions.json` — история чатов
 - `~/.local/share/vireon-assistant/response_cache.json` — кэш ответов
 - `~/.local/share/vireon-assistant/ggml-base.bin` — локальная модель whisper

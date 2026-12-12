@@ -896,6 +896,107 @@ fn normalize_audio_endpoint(url: &str) -> String {
     }
 }
 
+fn play_audio_file(path: &str) {
+    let players: [(&str, &[&str]); 4] = [
+        ("mpv", &["--no-video", "--really-quiet"]),
+        ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
+        ("play", &["-q"]),
+        ("paplay", &[]),
+    ];
+    for (prog, args) in players {
+        if let Ok(mut child) = Command::new(prog).args(args).arg(path).spawn() {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return;
+        }
+    }
+}
+
+fn phrase_intent(text: &str) -> i32 {
+    let t = text.to_lowercase();
+    let words: Vec<&str> = t
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let greeting = words.iter().any(|w| {
+        ["привет", "здравств", "хай"].iter().any(|g| w.starts_with(g))
+            || ["hello", "hi", "hey"].contains(w)
+    }) || [
+        "доброе утро",
+        "добрый день",
+        "добрый вечер",
+        "доброй ночи",
+        "good morning",
+        "good evening",
+    ]
+    .iter()
+    .any(|g| t.contains(g));
+    if greeting {
+        return 1;
+    }
+    let action = words.iter().any(|w| {
+        [
+            "включи",
+            "запусти",
+            "открой",
+            "закрой",
+            "выключи",
+            "сделай",
+            "найди",
+            "поставь",
+            "загрузи",
+            "сохрани",
+            "удали",
+            "переключ",
+            "открыва",
+            "open",
+            "launch",
+            "start",
+            "run",
+            "close",
+        ]
+        .iter()
+        .any(|g| w.starts_with(g))
+    });
+    if action {
+        2
+    } else {
+        0
+    }
+}
+
+fn maybe_play_phrase(text: &str, settings: &AppSettings) {
+    if !settings.phrases_enabled {
+        return;
+    }
+    match phrase_intent(text) {
+        1 => {
+            let pool: Vec<&String> = settings
+                .phrases_greetings
+                .iter()
+                .take(settings.phrases_greeting_count.clamp(1, 5))
+                .filter(|p| !p.is_empty())
+                .collect();
+            if pool.is_empty() {
+                return;
+            }
+            let idx = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos() as usize)
+                .unwrap_or(0)
+                % pool.len();
+            play_audio_file(pool[idx]);
+        }
+        2 => {
+            if !settings.phrases_ack.is_empty() {
+                play_audio_file(&settings.phrases_ack);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn request_transcription(
     endpoint: &str,
     key: &str,
@@ -1272,6 +1373,29 @@ fn attachments() -> &'static Mutex<Vec<AttachedFile>> {
     V.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+fn phrase_display(path: &str) -> slint::SharedString {
+    if path.is_empty() {
+        return trs("Файл не выбран", "No file").into();
+    }
+    std::path::Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string())
+        .into()
+}
+
+fn refresh_phrases_ui(ui: &AppWindow, s: &AppSettings) {
+    let items: Vec<slint::SharedString> = (0..5)
+        .map(|i| {
+            phrase_display(s.phrases_greetings.get(i).map(|x| x.as_str()).unwrap_or(""))
+        })
+        .collect();
+    ui.set_phrases_list(ModelRc::from(Rc::new(VecModel::from(items))));
+    ui.set_ack_name(phrase_display(&s.phrases_ack));
+    ui.set_phrases_enabled(s.phrases_enabled);
+    ui.set_phrases_count_text(format!("{}", s.phrases_greeting_count).into());
+}
+
 fn refresh_attachments(ui: &AppWindow) {
     let items: Vec<AttachInfo> = attachments()
         .lock()
@@ -1572,6 +1696,10 @@ struct AppSettings {
     gen_streaming: bool,
     gen_hashing: bool,
     voice_model: String,
+    phrases_enabled: bool,
+    phrases_greeting_count: usize,
+    phrases_greetings: Vec<String>,
+    phrases_ack: String,
     sys_default: PromptEntry,
     model_prompts: std::collections::BTreeMap<String, PromptEntry>,
     models: Vec<StoredModel>,
@@ -1588,6 +1716,10 @@ impl Default for AppSettings {
             gen_streaming: false,
             gen_hashing: false,
             voice_model: "whisper-1".to_string(),
+            phrases_enabled: false,
+            phrases_greeting_count: 3,
+            phrases_greetings: Vec::new(),
+            phrases_ack: String::new(),
             sys_default: PromptEntry {
                 enabled: false,
                 text: String::new(),
@@ -1679,6 +1811,10 @@ fn save_settings(s: &AppSettings) {
         "gen_streaming": s.gen_streaming,
         "gen_hashing": s.gen_hashing,
         "voice_model": s.voice_model,
+        "phrases_enabled": s.phrases_enabled,
+        "phrases_greeting_count": s.phrases_greeting_count,
+        "phrases_greetings": s.phrases_greetings,
+        "phrases_ack": s.phrases_ack,
         "sys_default": prompts(&s.sys_default),
         "model_prompts": s
             .model_prompts
@@ -1849,6 +1985,33 @@ fn load_settings() -> AppSettings {
         sys_default: load_prompt(doc.get("sys_default")),
         model_prompts: prompts,
         models,
+        phrases_enabled: doc
+            .get("phrases_enabled")
+            .and_then(|t| t.as_bool())
+            .unwrap_or(false),
+        phrases_greeting_count: doc
+            .get("phrases_greeting_count")
+            .and_then(|t| t.as_u64())
+            .map(|v| v.clamp(1, 5) as usize)
+            .unwrap_or(3),
+        phrases_greetings: {
+            let mut g: Vec<String> = doc
+                .get("phrases_greetings")
+                .and_then(|t| t.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|p| p.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            g.resize(5, String::new());
+            g
+        },
+        phrases_ack: doc
+            .get("phrases_ack")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string(),
     }
 }
 
@@ -2630,6 +2793,7 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_selected_model(first.name.clone());
         }
         ui.set_voice_model(s.voice_model.clone().into());
+        refresh_phrases_ui(&ui, &s);
     }
     if !ui.get_opt_open_last() {
         sessions.lock().unwrap().push(ChatSession {
@@ -3318,6 +3482,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if text.is_empty() {
             return;
         }
+        maybe_play_phrase(&text, &settings_send.lock().unwrap());
         let selected = ui.get_selected_model().to_string();
         let cfg = models_send
             .iter()
@@ -3520,6 +3685,93 @@ fn main() -> Result<(), slint::PlatformError> {
             s.voice_model = "whisper-1".to_string();
         }
         save_settings(&s);
+    });
+
+    let settings_phr = app_settings.clone();
+    let ui_phr = ui.as_weak();
+    ui.on_phrases_changed(move || {
+        let Some(ui) = ui_phr.upgrade() else {
+            return;
+        };
+        let mut s = settings_phr.lock().unwrap();
+        s.phrases_enabled = ui.get_phrases_enabled();
+        save_settings(&s);
+    });
+
+    let settings_cnt = app_settings.clone();
+    let ui_cnt = ui.as_weak();
+    ui.on_greet_count_changed(move |text| {
+        let Some(ui) = ui_cnt.upgrade() else {
+            return;
+        };
+        let mut s = settings_cnt.lock().unwrap();
+        let n = text
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(s.phrases_greeting_count)
+            .clamp(1, 5);
+        s.phrases_greeting_count = n;
+        ui.set_phrases_count_text(format!("{n}").into());
+        save_settings(&s);
+    });
+
+    let settings_pick_g = app_settings.clone();
+    let ui_pick_g = ui.as_weak();
+    ui.on_pick_greeting(move |idx| {
+        let Some(ui) = ui_pick_g.upgrade() else {
+            return;
+        };
+        let i = idx.clamp(0, 4) as usize;
+        if let Some(p) = ask_open_file_path() {
+            let mut s = settings_pick_g.lock().unwrap();
+            while s.phrases_greetings.len() < 5 {
+                s.phrases_greetings.push(String::new());
+            }
+            s.phrases_greetings[i] = p.to_string_lossy().to_string();
+            save_settings(&s);
+            refresh_phrases_ui(&ui, &s);
+        }
+    });
+
+    let settings_clear_g = app_settings.clone();
+    let ui_clear_g = ui.as_weak();
+    ui.on_clear_greeting(move |idx| {
+        let Some(ui) = ui_clear_g.upgrade() else {
+            return;
+        };
+        let i = idx.clamp(0, 4) as usize;
+        let mut s = settings_clear_g.lock().unwrap();
+        if let Some(slot) = s.phrases_greetings.get_mut(i) {
+            *slot = String::new();
+        }
+        save_settings(&s);
+        refresh_phrases_ui(&ui, &s);
+    });
+
+    let settings_pick_a = app_settings.clone();
+    let ui_pick_a = ui.as_weak();
+    ui.on_pick_ack(move || {
+        let Some(ui) = ui_pick_a.upgrade() else {
+            return;
+        };
+        if let Some(p) = ask_open_file_path() {
+            let mut s = settings_pick_a.lock().unwrap();
+            s.phrases_ack = p.to_string_lossy().to_string();
+            save_settings(&s);
+            refresh_phrases_ui(&ui, &s);
+        }
+    });
+
+    let settings_clear_a = app_settings.clone();
+    let ui_clear_a = ui.as_weak();
+    ui.on_clear_ack(move || {
+        let Some(ui) = ui_clear_a.upgrade() else {
+            return;
+        };
+        let mut s = settings_clear_a.lock().unwrap();
+        s.phrases_ack = String::new();
+        save_settings(&s);
+        refresh_phrases_ui(&ui, &s);
     });
 
     let settings_def = app_settings.clone();

@@ -156,6 +156,15 @@ export global L10n {
         if (s == "Сохранено ✓") { return "Saved ✓"; }
         if (s == "Модель распознавания речи") { return "Speech recognition model"; }
         if (s == "Голосовой ввод: имя STT-модели на сервере выбранной модели (напр. whisper-1, whisper-large-v3)") { return "Voice input: STT model name on the selected model's server (e.g. whisper-1, whisper-large-v3)"; }
+        if (s == "Готовые фразы") { return "Canned phrases"; }
+        if (s == "Звуковые ответы ассистента файлами-фразами") { return "Sound replies played from phrase files"; }
+        if (s == "Готовые фразы включены") { return "Canned phrases enabled"; }
+        if (s == "Кол-во приветствий (1-5)") { return "Greeting count (1-5)"; }
+        if (s == "Приветствие") { return "Greeting"; }
+        if (s == "Выбрать") { return "Pick"; }
+        if (s == "Включаю (действие)") { return "On it (action)"; }
+        if (s == "Файл не выбран") { return "No file"; }
+        if (s == "Форматы mp3/wav/ogg — воспроизведение через mpv, ffplay, sox (play) или paplay. Приветствие проигрывается, когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.") { return "mp3/wav/ogg supported — played via mpv, ffplay, sox (play) or paplay. A greeting plays when the user says hello; the “On it” phrase plays when the user asks to do something."; }
         if (s == "Модель") { return "Model"; }
         if (s == "Видимость в чате") { return "Visible in chat"; }
         if (s == "Улучшение промптов перед отправкой модели") { return "Prompt improvement before sending to the model"; }
@@ -1783,6 +1792,7 @@ component SettingsView inherits Rectangle {
             text: root.page == "theme" ? L10n.tr("Тема оформления")
                 : root.page == "lang" ? L10n.tr("Язык интерфейса")
                 : root.page == "behavior" ? L10n.tr("Поведение приложения")
+                : root.page == "phrases" ? L10n.tr("Готовые фразы")
                 : root.page == "prompt" ? L10n.tr("Системный промпт")
                 : root.page == "chatgen" ? L10n.tr("Чат и генерация")
                 : L10n.tr("Модели");
@@ -1797,6 +1807,7 @@ component SettingsView inherits Rectangle {
             text: root.page == "theme" ? L10n.tr("Четыре темы оформления — Жемчуг и Сакура, тёмные и светлые")
                 : root.page == "lang" ? L10n.tr("Русский или English")
                 : root.page == "behavior" ? L10n.tr("Как приложение ведёт себя при работе")
+                : root.page == "phrases" ? L10n.tr("Звуковые ответы ассистента файлами-фразами")
                 : root.page == "prompt" ? L10n.tr("Системные инструкции для моделей")
                 : root.page == "chatgen" ? L10n.tr("Параметры генерации ответов")
                 : L10n.tr("Подключение AI-моделей (OpenAI-совместимый API)");
@@ -2025,6 +2036,170 @@ component SettingsView inherits Rectangle {
                     text: L10n.tr("Сохранено ✓");
                     font-size: 11px;
                     color: Theme.copper-light;
+                }
+            }
+        }
+
+        // ===== Страница «Готовые фразы» =====
+        if root.page == "phrases": Rectangle {
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Готовые фразы");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Готовые фразы включены");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.phrases-enabled;
+                        toggled => { root.phrases-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Кол-во приветствий (1-5)");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        width: 64px;
+                        height: 26px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+
+                        TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            font-size: 12px;
+                            color: Theme.text;
+                            text <=> root.phrases-count-text;
+                        }
+                    }
+
+                    CopperButton {
+                        width: 84px;
+                        height: 26px;
+                        label: L10n.tr("Сохранить");
+                        clicked => { root.greet-count-changed(root.phrases-count-text); }
+                    }
+                }
+
+                Rectangle { height: 4px; }
+
+                for slot[i] in root.phrases-list: HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        width: 120px;
+                        text: L10n.tr("Приветствие") + " \{i + 1}";
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: slot;
+                        font-size: 11.5px;
+                        vertical-alignment: center;
+                        color: Theme.text-dim;
+                        overflow: elide;
+                    }
+
+                    CopperButton {
+                        width: 84px;
+                        height: 26px;
+                        label: L10n.tr("Выбрать");
+                        clicked => { root.pick-greeting(i); }
+                    }
+
+                    CopperButton {
+                        width: 34px;
+                        height: 26px;
+                        label: "×";
+                        clicked => { root.clear-greeting(i); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        width: 120px;
+                        text: L10n.tr("Включаю (действие)");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.ack-name;
+                        font-size: 11.5px;
+                        vertical-alignment: center;
+                        color: Theme.text-dim;
+                        overflow: elide;
+                    }
+
+                    CopperButton {
+                        width: 84px;
+                        height: 26px;
+                        label: L10n.tr("Выбрать");
+                        clicked => { root.pick-ack(); }
+                    }
+
+                    CopperButton {
+                        width: 34px;
+                        height: 26px;
+                        label: "×";
+                        clicked => { root.clear-ack(); }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Форматы mp3/wav/ogg — воспроизведение через mpv, ffplay, sox (play) или paplay. Приветствие проигрывается, когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -3079,6 +3254,10 @@ export component AppWindow inherits Window {
     in-out property <bool> prompt-model-on: false;
     in-out property <string> voice-model: "";
     in property <bool> voice-recording: false;
+    in-out property <bool> phrases-enabled: false;
+    in-out property <string> phrases-count-text: "3";
+    in-out property <[string]> phrases-list;
+    in-out property <string> ack-name: "";
     in-out property <string> draft-text: "";
     in-out property <[AttachInfo]> attachments;
 
@@ -3108,6 +3287,12 @@ export component AppWindow inherits Window {
     callback toggle-voice;
     callback remove-attachment(int /* index */);
     callback voice-changed(string /* model */);
+    callback phrases-changed;
+    callback greet-count-changed(string /* count */);
+    callback pick-greeting(int /* slot 0-4 */);
+    callback clear-greeting(int /* slot 0-4 */);
+    callback pick-ack;
+    callback clear-ack;
 
 
     out property <length> chat-view-height: wv.chat-view-height;
@@ -3368,6 +3553,12 @@ export component AppWindow inherits Window {
                         label: L10n.tr("Поведение приложения");
                         active: root.settings-page == "behavior";
                         open => { root.settings-page = "behavior"; }
+                    }
+                    NavItem {
+                        vertical-stretch: 0;
+                        label: L10n.tr("Готовые фразы");
+                        active: root.settings-page == "phrases";
+                        open => { root.settings-page = "phrases"; }
                     }
 
                     Rectangle { vertical-stretch: 0; height: 16px; }
