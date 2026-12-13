@@ -895,23 +895,6 @@ fn normalize_audio_endpoint(url: &str) -> String {
     }
 }
 
-fn play_audio_file(path: &str) {
-    let players: [(&str, &[&str]); 4] = [
-        ("mpv", &["--no-video", "--really-quiet"]),
-        ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
-        ("play", &["-q"]),
-        ("paplay", &[]),
-    ];
-    for (prog, args) in players {
-        if let Ok(mut child) = Command::new(prog).args(args).arg(path).spawn() {
-            thread::spawn(move || {
-                let _ = child.wait();
-            });
-            return;
-        }
-    }
-}
-
 fn phrase_intent(text: &str) -> i32 {
     let t = text.to_lowercase();
     let words: Vec<&str> = t
@@ -1070,14 +1053,83 @@ fn upsert_env_var(path: &Path, key: &str, value: &str) {
     let _ = std::fs::write(path, out);
 }
 
-fn tts_speak(text: &str, settings: &AppSettings) {
-    if !settings.tts_enabled || text.trim().is_empty() {
-        return;
+fn fnv1a_str(data: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in data.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn phrase_cache_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    let dir = PathBuf::from(home).join(".local/share/vireon-assistant/phrase-cache");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+fn strip_code_blocks(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_fence = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with("```") {
+            in_fence = !in_fence;
+            out.push('\n');
+            continue;
+        }
+        if !in_fence {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn split_sentences(text: &str) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for c in strip_code_blocks(text).chars() {
+        cur.push(c);
+        if matches!(c, '.' | '!' | '?' | '…' | ';' | '\n') {
+            parts.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur);
+    }
+    let short = |s: &str| s.trim().chars().count() < 24;
+    let mut merged: Vec<String> = Vec::new();
+    for p in parts {
+        if !merged.is_empty() && (short(merged.last().unwrap()) || short(&p)) {
+            merged.last_mut().unwrap().push_str(&p);
+        } else {
+            merged.push(p);
+        }
+    }
+    merged
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn sentence_end_byte(text: &str) -> Option<usize> {
+    let mut end = None;
+    for (idx, b) in text.bytes().enumerate() {
+        if matches!(b, b'.' | b'!' | b'?' | b'\n' | b';') {
+            end = Some(idx + 1);
+        }
+    }
+    end
+}
+
+fn tts_synthesize(text: &str, settings: &AppSettings) -> Option<PathBuf> {
+    if settings.tts_url.trim().is_empty() {
+        return None;
     }
     let url = tts_endpoint(&settings.tts_url);
-    if settings.tts_url.trim().is_empty() {
-        return;
-    }
     let model = if settings.tts_model.trim().is_empty() {
         "tts-1"
     } else {
@@ -1093,15 +1145,15 @@ fn tts_speak(text: &str, settings: &AppSettings) {
     }
     let mut req = ureq::post(&url).timeout(Duration::from_secs(120));
     if settings.tts_source == "api" && !settings.tts_key.trim().is_empty() {
-        req = req.set("Authorization", &format!("Bearer {}", settings.tts_key.trim()));
+        req = req.set(
+            "Authorization",
+            &format!("Bearer {}", settings.tts_key.trim()),
+        );
     }
-    let resp = match req.send_json(body) {
-        Ok(resp) => resp,
-        Err(_) => return,
-    };
+    let resp = req.send_json(body).ok()?;
     let mut bytes = Vec::new();
     if resp.into_reader().read_to_end(&mut bytes).is_err() || bytes.is_empty() {
-        return;
+        return None;
     }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1113,14 +1165,149 @@ fn tts_speak(text: &str, settings: &AppSettings) {
         "mp3"
     };
     let path = std::env::temp_dir().join(format!("vireon-assistant-tts-{stamp}.{ext}"));
-    if std::fs::write(&path, &bytes).is_ok() {
-        play_audio_file(&path.to_string_lossy());
-        let path2 = path.clone();
-        thread::spawn(move || {
-            thread::sleep(Duration::from_secs(30));
-            let _ = std::fs::remove_file(&path2);
-        });
+    std::fs::write(&path, &bytes).ok()?;
+    Some(path)
+}
+
+fn play_audio_file_blocking(path: &str) {
+    let players: [(&str, &[&str]); 4] = [
+        ("mpv", &["--no-video", "--really-quiet"]),
+        ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
+        ("play", &["-q"]),
+        ("paplay", &[]),
+    ];
+    for (prog, args) in players {
+        if let Ok(mut child) = Command::new(prog).args(args).arg(path).spawn() {
+            let _ = child.wait();
+            return;
+        }
     }
+}
+
+struct TtsJob {
+    text: String,
+    settings: AppSettings,
+    cacheable: bool,
+}
+
+static TTS_SENDER: std::sync::OnceLock<std::sync::mpsc::Sender<TtsJob>> =
+    std::sync::OnceLock::new();
+
+fn tts_enqueue(text: String, settings: &AppSettings, cacheable: bool) {
+    if !settings.tts_enabled || text.trim().is_empty() {
+        return;
+    }
+    let sender = TTS_SENDER.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<TtsJob>();
+        thread::spawn(move || tts_worker(rx));
+        tx
+    });
+    let _ = sender.send(TtsJob {
+        text,
+        settings: settings.clone(),
+        cacheable,
+    });
+}
+
+fn tts_worker(rx: std::sync::mpsc::Receiver<TtsJob>) {
+    for job in rx {
+        if !job.settings.tts_enabled {
+            continue;
+        }
+        for sentence in split_sentences(&job.text) {
+            let key = format!(
+                "{:016x}",
+                fnv1a_str(&format!(
+                    "{}|{}|{}|{}",
+                    job.settings.tts_url, job.settings.tts_model, job.settings.tts_voice, sentence
+                ))
+            );
+            if job.cacheable {
+                if let Some(dir) = phrase_cache_dir() {
+                    let cached = dir.join(format!("{key}.wav"));
+                    if cached.exists() {
+                        play_audio_file_blocking(&cached.to_string_lossy());
+                        continue;
+                    }
+                }
+            }
+            let Some(path) = tts_synthesize(&sentence, &job.settings) else {
+                continue;
+            };
+            if job.cacheable {
+                if let Some(dir) = phrase_cache_dir() {
+                    let _ = std::fs::copy(&path, dir.join(format!("{key}.wav")));
+                }
+            }
+            play_audio_file_blocking(&path.to_string_lossy());
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+type TtsStopFlag = Arc<std::sync::Mutex<bool>>;
+
+fn tts_stream_begin(
+    acc: Arc<std::sync::Mutex<String>>,
+    settings: Arc<Mutex<AppSettings>>,
+) -> TtsStopFlag {
+    let stop: TtsStopFlag = Arc::new(std::sync::Mutex::new(false));
+    let stop_flag = stop.clone();
+    thread::spawn(move || {
+        let mut cursor = 0usize;
+        loop {
+            thread::sleep(Duration::from_millis(150));
+            let buf = acc.lock().unwrap().clone();
+            let stopping = *stop_flag.lock().unwrap();
+            let rest = if cursor < buf.len() {
+                &buf[cursor..]
+            } else {
+                ""
+            };
+            let snapshot = settings.lock().unwrap().clone();
+            if stopping {
+                for s in split_sentences(rest) {
+                    tts_enqueue(s, &snapshot, false);
+                }
+                return;
+            }
+            if let Some(end) = sentence_end_byte(rest) {
+                let complete = rest[..end].to_string();
+                cursor += end;
+                for s in split_sentences(&complete) {
+                    tts_enqueue(s, &snapshot, false);
+                }
+            }
+        }
+    });
+    stop
+}
+
+fn tts_warm_up(settings: &AppSettings) {
+    if !settings.tts_enabled || settings.tts_url.trim().is_empty() {
+        return;
+    }
+    let model = if settings.tts_model.trim().is_empty() {
+        "tts-1"
+    } else {
+        settings.tts_model.trim()
+    };
+    let mut body = serde_json::json!({
+        "model": model,
+        "input": "Проверка связи.",
+        "response_format": "wav",
+    });
+    if !settings.tts_voice.trim().is_empty() {
+        body["voice"] = serde_json::json!(settings.tts_voice.trim());
+    }
+    let mut req = ureq::post(&tts_endpoint(&settings.tts_url)).timeout(Duration::from_secs(300));
+    if settings.tts_source == "api" && !settings.tts_key.trim().is_empty() {
+        req = req.set(
+            "Authorization",
+            &format!("Bearer {}", settings.tts_key.trim()),
+        );
+    }
+    let _ = req.send_json(body);
 }
 
 fn maybe_play_phrase(text: &str, settings: &AppSettings) {
@@ -1143,11 +1330,11 @@ fn maybe_play_phrase(text: &str, settings: &AppSettings) {
                 .map(|d| d.subsec_nanos() as usize)
                 .unwrap_or(0)
                 % pool.len();
-            tts_speak(pool[idx], settings);
+            tts_enqueue(pool[idx].clone(), settings, true);
         }
         2 => {
             if !settings.phrases_ack.trim().is_empty() {
-                tts_speak(&settings.phrases_ack, settings);
+                tts_enqueue(settings.phrases_ack.clone(), settings, true);
             }
         }
         _ => {}
@@ -3757,8 +3944,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 persist_active_key(&ui_weak_keys, &settings_keys, &model_name, idx, &key);
             };
             inject_attachments(&mut msgs, &file_texts);
+            let acc = Arc::new(std::sync::Mutex::new(String::new()));
+            let tts_stream_stop = if use_streaming {
+                Some(tts_stream_begin(acc.clone(), settings_answer.clone()))
+            } else {
+                None
+            };
             let result = if use_streaming {
-                let acc = Arc::new(std::sync::Mutex::new(String::new()));
                 match request_chat_stream_keys(
                     &cfg,
                     &msgs,
@@ -3782,6 +3974,9 @@ fn main() -> Result<(), slint::PlatformError> {
             } else {
                 request_chat_keys(&cfg, &msgs, &images, &mut on_switch)
             };
+            if let Some(stop) = &tts_stream_stop {
+                *stop.lock().unwrap() = true;
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_weak2.upgrade() {
                     ui.set_generating(false);
@@ -3827,11 +4022,12 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             save_sessions(&sessions_answer.lock().unwrap(), active_now);
                             ui.set_status("".into());
-                            {
+                            if !use_streaming {
                                 let answer_tts = answer.clone();
                                 let settings_tts = settings_answer.clone();
                                 thread::spawn(move || {
-                                    tts_speak(answer_tts.trim(), &settings_tts.lock().unwrap());
+                                    let s = settings_tts.lock().unwrap().clone();
+                                    tts_enqueue(answer_tts.trim().to_string(), &s, false);
                                 });
                             }
                         }
@@ -4247,6 +4443,10 @@ fn main() -> Result<(), slint::PlatformError> {
                     s.tts_voice = v.clone();
                 }
                 save_settings(&s);
+            }
+            {
+                let warm = settings_launch.lock().unwrap().clone();
+                thread::spawn(move || tts_warm_up(&warm));
             }
             let _ = ui_launch.upgrade_in_event_loop(move |u| {
                 u.set_tts_progress(1.0);
