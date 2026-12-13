@@ -4438,6 +4438,10 @@ fn main() -> Result<(), slint::PlatformError> {
         save_sessions(&sessions_send.lock().unwrap(), send_idx);
         ui.set_generating(true);
         ui.set_status(trf("Отправка запроса к {}...", "Sending request to {}...", &[&cfg.name]).into());
+        eprintln!(
+            "[vireon] отправка: модель «{}», url={}, стриминг={} (запрос в фоне)",
+            cfg.name, cfg.url, settings_send.lock().unwrap().gen_streaming
+        );
         start_gen_status_timer(ui_weak.clone());
         let snapshot = sessions_send.lock().unwrap()[send_idx].messages.clone();
         let sys_prompt = merge_system_prompts(&[
@@ -4463,6 +4467,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let settings_keys = settings_send.clone();
         let settings_answer = settings_send.clone();
         thread::spawn(move || {
+            eprintln!("[vireon] запрос к LLM запущен...");
             let model_name = cfg.name.clone();
             let mut on_switch = |idx: usize, key: String| {
                 persist_active_key(&ui_weak_keys, &settings_keys, &model_name, idx, &key);
@@ -4500,6 +4505,10 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             if let Some(stop) = &tts_stream_stop {
                 *stop.lock().unwrap() = true;
+            }
+            match &result {
+                Ok(a) => eprintln!("[vireon] ответ получен ({} символов)", a.chars().count()),
+                Err(e) => eprintln!("[vireon] ошибка запроса: {e}"),
             }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_weak2.upgrade() {
