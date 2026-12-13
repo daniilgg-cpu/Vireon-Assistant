@@ -390,7 +390,7 @@ fn start_gen_status_timer(ui_weak: slint::Weak<AppWindow>) {
             );
             if secs >= 45 {
                 msg.push_str(" · ");
-                msg.push_str(trs(
+                msg.push_str(&trs(
                     "сервер модели долго не отвечает (если он на той же GPU, что ComfyUI — он ждёт VRAM)",
                     "the model server is slow to reply (if it shares the GPU with ComfyUI, it may be waiting for VRAM)",
                 ));
