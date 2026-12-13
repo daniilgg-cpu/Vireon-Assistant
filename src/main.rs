@@ -1034,11 +1034,31 @@ fn first_voice_name(dir: &Path) -> Option<String> {
     names.into_iter().next()
 }
 
+fn model_dir_complete(dir: &Path) -> bool {
+    if !dir.join("config.json").exists() {
+        return false;
+    }
+    if dir.join("model.safetensors").exists() || dir.join("pytorch_model.bin").exists() {
+        return true;
+    }
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok()).any(|e| {
+                e.path()
+                    .file_name()
+                    .map(|n| n.to_string_lossy().ends_with(".safetensors"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
 fn find_model_dir(models_dir: &Path, needle: &str) -> Option<String> {
     let mut names: Vec<String> = std::fs::read_dir(models_dir)
         .ok()?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().is_dir())
+        .filter(|e| model_dir_complete(&e.path()))
         .filter(|e| {
             e.path()
                 .file_name()
@@ -4239,6 +4259,29 @@ fn main() -> Result<(), slint::PlatformError> {
                         "Server already downloaded — updating packages and models...",
                     ),
                 );
+            }
+            let models_dir = repo.join("models");
+            if models_dir.exists() {
+                if let Ok(rd) = std::fs::read_dir(&models_dir) {
+                    for e in rd.filter_map(|e| e.ok()) {
+                        let p = e.path();
+                        if p.is_dir()
+                            && p.join("config.json").exists()
+                            && !model_dir_complete(&p)
+                        {
+                            let name = e.file_name().to_string_lossy().to_string();
+                            tts_set_status(
+                                &ui_install,
+                                trf(
+                                    "Найдена неполная модель {} — перекачиваю...",
+                                    "Found incomplete model {} — re-downloading...",
+                                    &[&name],
+                                ),
+                            );
+                            let _ = std::fs::remove_dir_all(&p);
+                        }
+                    }
+                }
             }
             tts_set_status(
                 &ui_install,
