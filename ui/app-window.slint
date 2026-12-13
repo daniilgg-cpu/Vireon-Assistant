@@ -1,0 +1,3655 @@
+// Vireon — главный экран приложения.
+// Тёмная палитра по умолчанию (Жемчуг), серебристо-голубые акценты, скругления и мягкое свечение.
+
+export struct ModelInfo {
+    name: string,
+    id: string,
+    power: string,
+    url: string,
+    key: string,
+    keys: [string],
+    key-index: int,
+    manual: bool,
+    local: bool,
+    prompt-set: bool,
+}
+
+export struct CodeSpan {
+    text: string,
+    kind: int,
+}
+
+export struct CodeLine {
+    text: string,
+    kind: int,
+}
+
+export struct Block {
+    kind: int,
+    text: string,
+    lang: string,
+    filename: string,
+    code-lines: [CodeLine],
+}
+
+export struct ChatMsg {
+    role: string,
+    blocks: [Block],
+}
+
+export struct AttachInfo {
+    name: string,
+    meta: string,
+}
+
+export global Theme {
+    in-out property <color> bg: #150d07;
+    in-out property <color> surface: #111721;
+    in-out property <color> card: #161e2b;
+    in-out property <color> card-hover: #1c2635;
+    in-out property <color> stroke: #2e3d52;
+    in-out property <color> stroke-soft: #222e40;
+    in-out property <color> copper: #5f9fd9;
+    in-out property <color> copper-deep: #2f6ea0;
+    in-out property <color> copper-light: #9fc8e8;
+    in-out property <color> accent: #5f9fd9;
+    in-out property <color> text: #e4ecf4;
+    in-out property <color> text-dim: #93a5b8;
+    in-out property <color> text-faint: #627488;
+    in-out property <color> error: #e0765a;
+    // Производные токены (значения тёмного Жемчуга по умолчанию; тема применяется из Rust)
+    in-out property <color> bg-grad-1: #121924;
+    in-out property <color> bg-grad-2: #0d121a;
+    in-out property <color> bg-grad-3: #080c12;
+    in-out property <color> side-grad-1: #131a26;
+    in-out property <color> side-grad-2: #0f151f;
+    in-out property <color> menu-bg: #0c1119;
+    in-out property <color> menu-border: #243042;
+    in-out property <color> hover-bg: #243042;
+    in-out property <color> chip-bg: #182230;
+    in-out property <color> chip-hover: #222f42;
+    in-out property <color> code-bg: #0a0f17;
+    in-out property <color> row-bg: #111824;
+    in-out property <color> row-hover: #182230;
+    in-out property <color> row-active: #202c3e;
+    in-out property <color> input-grad-1: #17202d;
+    in-out property <color> input-grad-2: #121924;
+    in-out property <color> badge-bg: #222f4288;
+    in-out property <color> del-hover-bg: #3a2026;
+    in-out property <color> btn-grad-1: #4f9fd9;
+    in-out property <color> btn-grad-2: #2a6ca8;
+    in-out property <color> btn-grad-hover-1: #5faee8;
+    in-out property <color> btn-grad-hover-2: #3a7cbc;
+    in-out property <color> user-grad-1: #2e5f9a;
+    in-out property <color> user-grad-2: #275084;
+    in-out property <color> user-border: #3a72b4;
+    in-out property <color> user-text: #e6f4ff;
+    in-out property <color> logo-grad-1: #9fc8e8;
+    in-out property <color> logo-grad-2: #4f8fc8;
+    in-out property <color> welcome-grad-1: #9fc8e8;
+    in-out property <color> welcome-grad-2: #5f9fd9;
+    in-out property <color> welcome-grad-3: #3a7cbc;
+    in-out property <color> copper-btn-text: #f2faff;
+    in-out property <color> glow: #5f9fd952;
+    in-out property <color> glow-soft: #5f9fd91a;
+    in-out property <color> glow-ring: #5f9fd938;
+    in-out property <color> glow-ring-0: #5f9fd900;
+    in-out property <color> mode-grad-1: #202a3c;
+    in-out property <color> mode-grad-2: #18212e;
+    in-out property <color> mode-border: #2e3d52;
+    in-out property <color> code-keyword: #9fc8e8;
+    in-out property <color> code-string: #a9c178;
+    in-out property <color> code-number: #e8c07a;
+}
+
+export global L10n {
+    in-out property <bool> en: false;
+
+    public pure function tr(s: string) -> string {
+        if (!en) { return s; }
+        if (s == "Чат") { return "Chat"; }
+        if (s == "Многопоточность") { return "Multi-agent"; }
+        if (s == "Скоро") { return "Soon"; }
+        if (s == "Новый чат") { return "New chat"; }
+        if (s == "Настройки") { return "Settings"; }
+        if (s == "К чатам") { return "Back to chats"; }
+        if (s == "Общее") { return "General"; }
+        if (s == "Тема оформления") { return "Theme"; }
+        if (s == "Язык интерфейса") { return "Language"; }
+        if (s == "Поведение приложения") { return "App behavior"; }
+        if (s == "Модели") { return "Models"; }
+        if (s == "Подключённые") { return "Connected"; }
+        if (s == "ID модели") { return "Model ID"; }
+        if (s == "ID модели (как на сервере, напр. qwen2.5:7b)") { return "Model ID (as on the server, e.g. qwen2.5:7b)"; }
+        if (s == "Системный промпт") { return "System prompt"; }
+        if (s == "Тёмная") { return "Dark"; }
+        if (s == "Светлая") { return "Light"; }
+        if (s == "Русский") { return "Russian"; }
+        if (s == "Автопрокрутка к новым сообщениям") { return "Auto-scroll to new messages"; }
+        if (s == "Открывать последний чат при запуске") { return "Open last chat on startup"; }
+        if (s == "Функции") { return "Features"; }
+        if (s == "Чат и генерация") { return "Chat & generation"; }
+        if (s == "Групповые чаты") { return "Group chats"; }
+        if (s == "Температура") { return "Temperature"; }
+        if (s == "Потоковая печать") { return "Streaming output"; }
+        if (s == "Хеширование") { return "Response hashing"; }
+        if (s == "Отключённые разделы скрываются из левого меню") { return "Disabled sections are hidden from the left menu"; }
+        if (s == "Включение и отключение разделов приложения") { return "Enable or disable app sections"; }
+        if (s == "Параметры генерации ответов") { return "Response generation parameters"; }
+        if (s == "Степень случайности ответов (0.0 – 2.0)") { return "Randomness of responses (0.0 – 2.0)"; }
+        if (s == "Потоковая печать выводит ответ по мере генерации; хеширование кэширует ответы для одинаковых запросов") { return "Streaming prints the answer as it is generated; hashing caches responses for identical requests"; }
+        if (s == "Общий промпт по умолчанию") { return "Default system prompt"; }
+        if (s == "Свой промпт для модели") { return "Model-specific prompt"; }
+        if (s == "Сохранить") { return "Save"; }
+        if (s == "Проверить") { return "Test"; }
+        if (s == "Тест озвучки: отправляю «Все работает!»…") { return "TTS test: sending…"; }
+        if (s == "✓ Тест пройден — озвучка работает") { return "✓ TTS test passed — voice works"; }
+        if (s == "✗ Тест не удался — проверьте режим, адрес и что сервер/ComfyUI запущен (ноды AILab QwenTTS установлены)") { return "✗ TTS test failed — check mode, URL, that the server/ComfyUI is running (AILab QwenTTS nodes installed)"; }
+        if (s == "Укажите адрес сервера озвучки (ComfyUI: http://127.0.0.1:8188)") { return "Set the TTS server address (ComfyUI: http://127.0.0.1:8188)"; }
+        if (s == "Например: qwen-tts, tts-1") { return "e.g. qwen-tts, tts-1"; }
+        if (s == "Настройка модели") { return "Model settings"; }
+        if (s == "Название") { return "Name"; }
+        if (s == "Адрес URL/IP") { return "Address URL/IP"; }
+        if (s == "API-ключи") { return "API keys"; }
+        if (s == "Добавить api-ключ") { return "Add API key"; }
+        if (s == "Сохранено ✓") { return "Saved ✓"; }
+        if (s == "Модель распознавания речи") { return "Speech recognition model"; }
+        if (s == "Голосовой ввод: имя STT-модели на сервере выбранной модели (напр. whisper-1, whisper-large-v3)") { return "Voice input: STT model name on the selected model's server (e.g. whisper-1, whisper-large-v3)"; }
+        if (s == "Готовые фразы") { return "Canned phrases"; }
+        if (s == "Текстовые фразы, которые нейросеть использует в ответах") { return "Text phrases the AI uses in its replies"; }
+        if (s == "Готовые фразы включены") { return "Canned phrases enabled"; }
+        if (s == "Кол-во приветствий (1-5)") { return "Greeting count (1-5)"; }
+        if (s == "Приветствие") { return "Greeting"; }
+        if (s == "Например: Слушаю, хозяин") { return "e.g. Yes, master?"; }
+        if (s == "Например: Включаю") { return "e.g. On it"; }
+        if (s == "Включаю (действие)") { return "On it (action)"; }
+        if (s == "Фразы сохраняются на ПК и автоматически подставляются в системный промпт — нейросеть сама выведет их в ответ. Приветствие произносится (через озвучку), когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.") { return "Phrases are saved on the PC and injected into the system prompt — the AI outputs them in replies. A greeting is spoken (via TTS) when the user says hello; the “On it” phrase when the user asks to do something."; }
+        if (s == "Озвучка (TTS)") { return "Voice (TTS)"; }
+        if (s == "Выбор модели озвучки — локально или по API-ключу") { return "TTS model — local server or API key"; }
+        if (s == "Озвучка включена") { return "TTS enabled"; }
+        if (s == "Локально") { return "Local"; }
+        if (s == "API (ключ)") { return "API (key)"; }
+        if (s == "ComfyUI") { return "ComfyUI"; }
+        if (s == "Адрес ComfyUI (порт по умолчанию 8188)") { return "ComfyUI URL (default port 8188)"; }
+        if (s == "Размер модели Qwen-TTS (0.6B / 1.7B)") { return "Qwen-TTS model size (0.6B / 1.7B)"; }
+        if (s == "1.7B") { return "1.7B"; }
+        if (s == "Голос: референс (dj) или файл .pt из Create Voice (DT.pt)") { return "Voice: reference name (dj) or a .pt file from Create Voice (DT.pt)"; }
+        if (s == "dj или DT.pt") { return "dj or DT.pt"; }
+        if (s == "Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)") { return "TTS server URL (OpenAI-compatible /v1/audio/speech)"; }
+        if (s == "API-ключ (только для режима API)") { return "API key (API mode only)"; }
+        if (s == "Ключ (Bearer)") { return "Key (Bearer)"; }
+        if (s == "Модель озвучки") { return "TTS model"; }
+        if (s == "Например: qwen-tts, tts-1") { return "e.g. qwen-tts, tts-1"; }
+        if (s == "Голос (необязательно)") { return "Voice (optional)"; }
+        if (s == "Например: alloy, Eve") { return "e.g. alloy, Eve"; }
+        if (s == "Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. ComfyUI — озвучка через ваш Comfy (ноды AILab QwenTTS, клон по референсу). Ответ ассистента и готовые фразы озвучиваются автоматически.") { return "Local — keyless server (e.g. local Qwen TTS). API — remote service with a Bearer key. ComfyUI — speech via your Comfy (AILab QwenTTS nodes, reference cloning). Assistant replies and canned phrases are spoken automatically."; }
+        if (s == "Модель") { return "Model"; }
+        if (s == "Видимость в чате") { return "Visible in chat"; }
+        if (s == "Улучшение промптов перед отправкой модели") { return "Prompt improvement before sending to the model"; }
+        if (s == "Копировать") { return "Copy"; }
+        if (s == "Скопировано") { return "Copied"; }
+        if (s == "Скачать") { return "Download"; }
+        if (s == "Подключённые модели") { return "Connected models"; }
+        if (s == "Модели не подключены") { return "No models connected"; }
+        if (s == "авто") { return "auto"; }
+        if (s == "Подключить") { return "Connect"; }
+        if (s == "Подключение") { return "Connection"; }
+        if (s == "Автоподключение") { return "Auto-connect"; }
+        if (s == "Загрузить список моделей") { return "Load model list"; }
+        if (s == "Сервер с моделями (URL или IP)") { return "Model server (URL or IP)"; }
+        if (s == "Найденные модели добавятся в список автоматически") { return "Discovered models are added to the list automatically"; }
+        if (s == "Новая модель") { return "New model"; }
+        if (s == "Добавить") { return "Add"; }
+        if (s == "Название (напр. gpt-4o)") { return "Name (e.g. gpt-4o)"; }
+        if (s == "Адрес (URL или IP, напр. http://localhost:1234/v1)") { return "Address (URL or IP, e.g. http://localhost:1234/v1)"; }
+        if (s == "API-ключ (необязательно)") { return "API key (optional)"; }
+        if (s == "Большая") { return "High"; }
+        if (s == "Средняя") { return "Medium"; }
+        if (s == "Маленькая") { return "Low"; }
+        if (s == "Добро пожаловать в Vireon Assistant!") { return "Welcome to Vireon Assistant!"; }
+        if (s == "Выберите режим работы или начните чат") { return "Choose a mode or start chatting"; }
+        if (s == "Обычный чат") { return "Simple chat"; }
+        if (s == "Общайтесь с любой моделью") { return "Talk to any connected model"; }
+        if (s == "Распределение задач между моделями") { return "Distribute tasks between models"; }
+        if (s == "Написать сообщение...") { return "Type a message..."; }
+        if (s == "Enter — отправить") { return "Enter to send"; }
+        if (s == "Enter — отправить  •  Подключите модель в настройках") { return "Enter to send  •  Connect a model in Settings"; }
+        if (s == "Вкл") { return "On"; }
+        if (s == "Выкл") { return "Off"; }
+        if (s == "Жемчуг (тёмный)") { return "Pearl (dark)"; }
+        if (s == "Жемчуг (светлый)") { return "Pearl (light)"; }
+        if (s == "Сакура (тёмная)") { return "Sakura (dark)"; }
+        if (s == "Сакура (светлая)") { return "Sakura (light)"; }
+        if (s == "Тёмная жемчужная тема с серебристо-голубым акцентом (по умолчанию)") { return "Dark pearl theme with a silver-blue accent (default)"; }
+        if (s == "Тёмная тема с мягким розовым акцентом") { return "Dark theme with a soft pink accent"; }
+        if (s == "Светлая жемчужная тема с серебристо-голубым акцентом") { return "Light pearl theme with a silver-blue accent"; }
+        if (s == "Светлая тема с мягким розовым акцентом") { return "Light theme with a soft pink accent"; }
+        if (s == "Четыре темы оформления — Жемчуг и Сакура, тёмные и светлые") { return "Four themes — Pearl and Sakura, dark and light"; }
+        if (s == "Промпт отправляется модели сообщением system при каждом запросе.") { return "The prompt is sent to the model as a system message with every request."; }
+        if (s == "Инструкции проекта добавляются отдельно и не перезаписываются этим промптом.") { return "Project instructions are added separately and are not overwritten by this prompt."; }
+        if (s == "Выберите модель, чтобы задать ей отдельный промпт") { return "Pick a model to give it its own prompt"; }
+        if (s == "Используется общий промпт") { return "Uses the default prompt"; }
+        if (s == "Промпт не задан") { return "No prompt set"; }
+        if (s == "Введите текст системного промпта...") { return "Enter the system prompt text..."; }
+        if (s == "Тёмная и светлая темы в кофейной гамме") { return "Dark and light themes in the coffee palette"; }
+        if (s == "Русский или English") { return "Russian or English"; }
+        if (s == "Как приложение ведёт себя при работе") { return "How the app behaves while you work"; }
+        if (s == "Системные инструкции для моделей") { return "System instructions for models"; }
+        if (s == "Промпт задан") { return "Prompt set"; }
+        if (s == "Включён") { return "Enabled"; }
+        if (s == "код") { return "code"; }
+        if (s == "Подключение AI-моделей (OpenAI-совместимый API)") { return "Connect AI models (OpenAI-compatible API)"; }
+        if (s == "Проекты") { return "Projects"; }
+        if (s == "Чаты") { return "Chats"; }
+        if (s == "Ассистент") { return "Assistant"; }
+        if (s == "Модель Ассистента") { return "Assistant model"; }
+        if (s == "Настройки системного помощника") { return "System helper settings"; }
+        if (s == "Модель, которая отвечает в разделе «Ассистент»") { return "The model that replies in the Assistant section"; }
+        if (s == "локальная") { return "local"; }
+        if (s == "облачная") { return "cloud"; }
+        if (s == "Создание проекта") { return "Create project"; }
+        if (s == "Название проекта") { return "Project name"; }
+        if (s == "Введите название проекта") { return "Enter project name"; }
+        if (s == "Описание проекта") { return "Project description"; }
+        if (s == "Назначение, цели и контекст проекта...") { return "Purpose, goals and context of the project..."; }
+        if (s == "Инструкции проекта") { return "Project instructions"; }
+        if (s == "Роль нейросети, правила работы, технологии, ограничения...") { return "AI role, working rules, technologies, constraints..."; }
+        if (s == "Папка проекта") { return "Project folder"; }
+        if (s == "Выбрать папку") { return "Choose folder"; }
+        if (s == "Папка не выбрана") { return "No folder selected"; }
+        if (s == "Отмена") { return "Cancel"; }
+        if (s == "Назад") { return "Back"; }
+        if (s == "Далее") { return "Next"; }
+        if (s == "Создать проект") { return "Create project"; }
+        if (s == "Применяется ко всем чатам внутри проекта") { return "Applied to all chats inside the project"; }
+        if (s == "Код и файлы проекта создаются в выбранной директории") { return "Project code and files are created in the chosen directory"; }
+        if (s == "Группы") { return "Groups"; }
+        if (s == "участников") { return "members"; }
+        if (s == "Вы") { return "You"; }
+        if (s == "Удалить группу") { return "Delete group"; }
+        if (s == "Групповой чат") { return "Group chat"; }
+        if (s == "Задайте вопрос группе — участники увидят сообщение и решат, кто ответит") { return "Ask the group — members will see the message and decide who replies"; }
+        if (s == "Упомяните участника через @Имя или напишите @all, чтобы ответили все") { return "Mention a member via @Name or write @all so everyone replies"; }
+        if (s == "Сообщение группе...") { return "Message the group..."; }
+        if (s == "Отправить") { return "Send"; }
+        if (s == "Остановить") { return "Stop"; }
+        if (s == "Избранные") { return "Favorites"; }
+        if (s == "Все модели") { return "All models"; }
+        if (s == "Сравнение моделей") { return "Model comparison"; }
+        if (s == "Сравнение") { return "Compare"; }
+        if (s == "выбрано") { return "selected"; }
+        if (s == "модели не выбраны") { return "no models selected"; }
+        if (s == "Выбрать модели") { return "Select models"; }
+        if (s == "Очистить") { return "Clear"; }
+        if (s == "А лучше") { return "A is better"; }
+        if (s == "В лучше") { return "B is better"; }
+        if (s == "Оба хорошие") { return "Both good"; }
+        if (s == "Оба плохие") { return "Both bad"; }
+        if (s == "Рейтинг") { return "Rating"; }
+        if (s == "Рейтинг моделей по вашим оценкам в сравнении") { return "Model ratings from your comparison verdicts"; }
+        if (s == "Пока нет оценок — сравните две модели и выберите лучшую") { return "No ratings yet — compare two models and pick the better one"; }
+        if (s == "Запрос") { return "Request"; }
+        if (s == "Отправьте запрос, чтобы увидеть ответ") { return "Send a request to see the answer"; }
+        if (s == "Выберите модели и отправьте один запрос — ответы появятся рядом") { return "Select models and send one request — the answers will appear side by side"; }
+        if (s == "Нажмите «Выбрать модели» и отметьте нужные — все ответы придут одновременно") { return "Click \"Select models\" and check the ones you need — all answers arrive at once"; }
+        if (s == "Модели генерируют ответы...") { return "Models are generating answers..."; }
+        if (s == "Вопрос для всех выбранных моделей...") { return "Question for all selected models..."; }
+        if (s == "Участники") { return "Members"; }
+        if (s == "Участники (подключённые модели)") { return "Members (connected models)"; }
+        if (s == "Подключена") { return "Connected"; }
+        if (s == "Думает...") { return "Thinking..."; }
+        if (s == "Генерирует ответ...") { return "Generating..."; }
+        if (s == "Неактивна") { return "Inactive"; }
+        if (s == "Ошибка подключения") { return "Connection error"; }
+        if (s == "Создание группы") { return "Create group"; }
+        if (s == "Название группы") { return "Group name"; }
+        if (s == "Введите название группы") { return "Enter group name"; }
+        if (s == "Системный промпт группы") { return "Group system prompt"; }
+        if (s == "Общая тема, роль команды моделей, правила обсуждения...") { return "Shared topic, team role, discussion rules..."; }
+        if (s == "Создать группу") { return "Create group"; }
+        if (s == "Имя в группе") { return "Name in group"; }
+        if (s == "Личный вопрос") { return "Private question"; }
+        if (s == "Имена участников должны различаться") { return "Member names must be unique"; }
+        if (s == "/private @Имя — личный вопрос одному участнику, /offer текст — предложение на голосование 👍/👎") { return "/private @Name — a question only one member sees, /offer text — a proposal to vote 👍/👎 on"; }
+        return s;
+    }
+}
+
+// ---------- Иконки (stroke, viewBox 24) ----------
+
+component ChatIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z";
+}
+
+component ThreadsIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M8.6 13.5l6.8 4 M15.4 6.5l-6.8 4";
+}
+
+component GearIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6";
+}
+
+component ClipIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
+}
+
+component SendIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M22 2L11 13 M22 2l-7 20-4-9-9-4 20-7z";
+}
+
+component MicIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z M19 10v2a7 7 0 0 1-14 0v-2 M12 19v4 M8 23h8";
+}
+
+component ChevronIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    in property <bool> up: false;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
+}
+
+component DownloadIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+}
+
+component XIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M18 6L6 18 M6 6l12 12";
+}
+
+component PencilIcon inherits Path {
+    in property <color> icon-color: Theme.text-dim;
+    fill: transparent;
+    stroke: root.icon-color;
+    stroke-width: 1.8px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M17 3l4 4L8 20l-5 1 1-5L17 3z";
+}
+
+// ---------- Логотип ----------
+
+// ---------- Вкладки меню ----------
+
+component ModeCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <int> icon-type;
+    in property <bool> selected;
+    callback clicked;
+
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: root.selected ? Theme.copper : Theme.stroke-soft;
+    background: touch.pressed
+        ? Theme.row-bg
+        : touch.has-hover
+            ? Theme.card-hover
+            : Theme.card;
+    animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
+    drop-shadow-blur: 14px;
+    drop-shadow-color: rgba(0, 0, 0, 0.45);
+    drop-shadow-offset-y: 4px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding: 13px;
+        spacing: 11px;
+
+        Rectangle {
+            width: 38px;
+            Rectangle {
+                y: (parent.height - 38px) / 2;
+                width: 38px;
+                height: 38px;
+                border-radius: 10px;
+                background: @linear-gradient(160deg, Theme.mode-grad-1 0%, Theme.mode-grad-2 100%);
+                border-width: 1px;
+                border-color: Theme.mode-border;
+
+                if root.icon-type == 0: ChatIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 19px;
+                    height: 19px;
+                    icon-color: Theme.copper-light;
+                }
+                if root.icon-type == 1: ThreadsIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 19px;
+                    height: 19px;
+                    icon-color: Theme.copper-light;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+
+            Text {
+                text: root.title;
+                font-size: 13.5px;
+                font-weight: 700;
+                color: root.selected ? Theme.copper-light : Theme.text;
+                animate color { duration: 140ms; }
+            }
+            Text {
+                text: root.subtitle;
+                font-size: 11.5px;
+                color: Theme.text-faint;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// ---------- Кнопка-иконка ----------
+
+component IconButton inherits Rectangle {
+    in property <int> icon-type;
+    in property <length> size: 32px;
+    callback clicked;
+
+    width: root.size;
+    height: root.size;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.chip-hover : transparent;
+    animate background { duration: 120ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if root.icon-type == 0: ClipIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        icon-color: touch.has-hover ? Theme.copper-light : Theme.text-faint;
+    }
+    if root.icon-type == 1: GearIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 17px;
+        height: 17px;
+        icon-color: touch.has-hover ? Theme.copper-light : Theme.text-dim;
+    }
+    if root.icon-type == 2: MicIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        icon-color: touch.has-hover ? Theme.copper-light : Theme.text-faint;
+    }
+}
+
+// ---------- Поле ввода ----------
+
+component FieldInput inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text <=> input.text;
+    callback edited();
+
+    height: 34px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.copper : Theme.stroke-soft;
+    background: Theme.row-bg;
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: center;
+                font-size: 12.5px;
+                color: Theme.text;
+                single-line: true;
+                edited => { root.edited(); }
+            }
+
+            if input.text == "" && !input.has-focus: Text {
+                y: (parent.height - self.preferred-height) / 2;
+                text: root.placeholder;
+                font-size: 12.5px;
+                color: Theme.text-faint;
+            }
+        }
+    }
+}
+
+// ---------- Медная кнопка ----------
+
+component CopperButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    height: 32px;
+    border-radius: 9px;
+    background: btn-area.has-hover
+        ? @linear-gradient(180deg, Theme.btn-grad-hover-1 0%, Theme.btn-grad-hover-2 100%)
+        : @linear-gradient(180deg, Theme.btn-grad-1 0%, Theme.btn-grad-2 100%);
+    animate background { duration: 120ms; }
+    drop-shadow-blur: 10px;
+    drop-shadow-color: Theme.glow;
+    drop-shadow-offset-y: 2px;
+
+    btn-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: 12px;
+        font-weight: 700;
+        color: Theme.copper-btn-text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// ---------- Выбор модели в панели ввода ----------
+
+component ModelChip inherits Rectangle {
+    in property <string> model;
+    in property <[ModelInfo]> items;
+    callback select-model(string /* value */);
+    horizontal-stretch: 0;
+
+    height: 30px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.copper : Theme.stroke-soft;
+    background: touch.has-hover ? Theme.hover-bg : Theme.chip-bg;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { popup.show(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 7px;
+        spacing: 5px;
+        alignment: center;
+
+        Rectangle {
+            width: 6px;
+            Rectangle {
+                x: (parent.width - 6px) / 2;
+                y: (parent.height - 6px) / 2;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: root.model == "" ? Theme.text-faint : Theme.copper-light;
+            }
+        }
+
+        Text {
+            text: root.model == "" ? "Нет моделей" : root.model;
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: root.model == "" ? Theme.text-faint : Theme.text-dim;
+            overflow: elide;
+        }
+
+        Rectangle {
+            width: 12px;
+            ChevronIcon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 11px;
+                height: 11px;
+                icon-color: Theme.text-faint;
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        x: parent.width - self.width;
+        y: -self.height - 6px;
+        width: 220px;
+        height: min(380px, 12px
+            + (root.items.length == 0 ? 30px : min(root.items.length, 10) * 30px));
+
+        Rectangle {
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.stroke;
+            background: Theme.chip-bg;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.55);
+            drop-shadow-offset-y: 4px;
+            clip: true;
+
+            Flickable {
+                content-width: self.width;
+                content-height: rows-col.preferred-height;
+
+            rows-col := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+
+                if root.items.length == 0: Rectangle {
+                    height: 28px;
+                    Text {
+                        x: 8px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: "Модели не подключены";
+                        font-size: 11.5px;
+                        color: Theme.text-faint;
+                    }
+                }
+
+                for m in root.items : Rectangle {
+                    height: 28px;
+                    border-radius: 7px;
+                    background: row-area.has-hover ? Theme.badge-bg : transparent;
+                    animate background { duration: 100ms; }
+
+                    row-area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.select-model(m.name);
+                            popup.close();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+
+                        Rectangle {
+                            width: 10px;
+                            if root.model == m.name: Rectangle {
+                                x: (parent.width - 6px) / 2;
+                                y: (parent.height - 6px) / 2;
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: Theme.copper-light;
+                            }
+                        }
+
+                        Text {
+                            text: m.name;
+                            font-size: 11.5px;
+                            vertical-alignment: center;
+                            color: root.model == m.name ? Theme.text : Theme.text-dim;
+                            overflow: elide;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Rectangle {
+                            height: 18px;
+                            border-radius: 6px;
+                            background: Theme.badge-bg;
+                            horizontal-stretch: 0;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: m.power;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                    color: Theme.copper-light;
+                                }
+                            }
+                        }
+
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+// ---------- Выбор мощности ----------
+
+// ---------- Блок кода с копированием ----------
+
+component CodeBlock inherits Rectangle {
+    in property <string> code;
+    in property <string> lang;
+    in property <string> filename;
+    in property <[CodeLine]> code-lines;
+    callback copy-request(string /* text */);
+    callback download-request(string /* filename */, string /* code */);
+    property <bool> copied: false;
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.stroke-soft;
+    background: Theme.code-bg;
+    clip: true;
+
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text {
+                horizontal-stretch: 0;
+                text: root.filename != "" ? root.filename : (root.lang == "" ? L10n.tr("код") : root.lang);
+                font-size: 10px;
+                vertical-alignment: center;
+                color: root.filename != "" ? Theme.copper-light : Theme.text-faint;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.filename != "": Rectangle {
+                horizontal-stretch: 0;
+                vertical-stretch: 0;
+                height: 20px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.stroke-soft;
+                background: dl-btn.has-hover ? Theme.chip-hover : Theme.chip-bg;
+                animate background { duration: 100ms; }
+
+                dl-btn := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.download-request(root.filename, root.code); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+
+                    Rectangle {
+                        width: 10px;
+
+                        DownloadIcon {
+                            y: (parent.height - self.height) / 2;
+                            width: 10px;
+                            height: 10px;
+                            icon-color: Theme.copper-light;
+                        }
+                    }
+
+                    Text {
+                        text: L10n.tr("Скачать");
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        color: Theme.copper-light;
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 0;
+                vertical-stretch: 0;
+                height: 20px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.stroke-soft;
+                background: copy-btn.has-hover ? Theme.chip-hover : Theme.chip-bg;
+                animate background { duration: 100ms; }
+
+                copy-btn := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.copy-request(root.code);
+                        root.copied = true;
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: root.copied ? L10n.tr("Скопировано") : L10n.tr("Копировать");
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        color: Theme.copper-light;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            max-width: 560px;
+            height: min(420px, code-col.preferred-height + 4px);
+            clip: true;
+
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: max(self.width, code-col.preferred-width);
+                content-height: max(self.height, code-col.preferred-height);
+
+                code-col := VerticalLayout {
+                    spacing: 0;
+
+                    for line in root.code-lines: Text {
+                        vertical-stretch: 0;
+                        text: line.text == "" ? " " : line.text;
+                        font-size: 11.5px;
+                        font-family: "DejaVu Sans Mono";
+                        color: line.kind == 1 ? Theme.code-keyword
+                            : line.kind == 2 ? Theme.code-string
+                            : line.kind == 3 ? Theme.text-faint
+                            : line.kind == 4 ? Theme.code-number
+                            : Theme.text;
+                    }
+                }
+            }
+        }
+    }
+
+    copy-reset := Timer {
+        interval: 1600ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+}
+
+// ---------- Индикатор генерации ----------
+
+component TypingBubble inherits Rectangle {
+    property <bool> phase: false;
+
+    width: 66px;
+    height: 34px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.stroke-soft;
+    background: Theme.card;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+
+        Rectangle {
+            width: 6px;
+            Rectangle {
+                x: (parent.width - 6px) / 2;
+                y: (parent.height - 6px) / 2;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.copper-light;
+                opacity: root.phase ? 1.0 : 0.25;
+                animate opacity { duration: 400ms; }
+            }
+        }
+        Rectangle {
+            width: 6px;
+            Rectangle {
+                x: (parent.width - 6px) / 2;
+                y: (parent.height - 6px) / 2;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.copper-light;
+                opacity: root.phase ? 1.0 : 0.25;
+                animate opacity { duration: 400ms; delay: 120ms; }
+            }
+        }
+        Rectangle {
+            width: 6px;
+            Rectangle {
+                x: (parent.width - 6px) / 2;
+                y: (parent.height - 6px) / 2;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.copper-light;
+                opacity: root.phase ? 1.0 : 0.25;
+                animate opacity { duration: 400ms; delay: 240ms; }
+            }
+        }
+    }
+
+    phase-timer := Timer {
+        interval: 500ms;
+        running: true;
+        triggered => { root.phase = !root.phase; }
+    }
+}
+
+// ---------- Сообщение чата ----------
+
+component ChatBubble inherits Rectangle {
+    in property <ChatMsg> msg;
+    callback copy-request(string /* text */);
+    callback download-request(string /* filename */, string /* code */);
+    property <bool> is-user: root.msg.role == "user";
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.is-user ? Theme.user-border : Theme.stroke-soft;
+    background: root.is-user
+        ? @linear-gradient(160deg, Theme.user-grad-1 0%, Theme.user-grad-2 100%)
+        : Theme.card;
+    drop-shadow-blur: 10px;
+    drop-shadow-color: rgba(0, 0, 0, 0.35);
+    drop-shadow-offset-y: 2px;
+
+    VerticalLayout {
+        alignment: start;
+        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+
+        for b in root.msg.blocks: VerticalLayout {
+            spacing: 4px;
+
+            if b.kind == 4: HorizontalLayout {
+                alignment: start;
+
+                Rectangle {
+                    height: 30px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: Theme.stroke-soft;
+                    background: Theme.row-bg;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+
+                        ClipIcon {
+                            y: (parent.height - self.height) / 2;
+                            width: 13px;
+                            height: 13px;
+                            icon-color: Theme.text-dim;
+                        }
+
+                        Text {
+                            vertical-alignment: center;
+                            text: b.text;
+                            font-size: 11.5px;
+                            color: Theme.text;
+                            overflow: elide;
+                            max-width: 220px;
+                        }
+
+                        Text {
+                            vertical-alignment: center;
+                            text: b.filename;
+                            font-size: 10px;
+                            color: Theme.text-faint;
+                        }
+                    }
+                }
+            }
+
+            if b.kind == 0 || b.kind == 3: Text {
+                max-width: 520px;
+                text: b.text;
+                font-size: 12.5px;
+                color: root.is-user ? Theme.user-text : Theme.text;
+                wrap: word-wrap;
+            }
+
+            if b.kind == 2: Text {
+                max-width: 520px;
+                text: b.text;
+                font-size: 14px;
+                font-weight: 700;
+                color: root.is-user ? Theme.user-text : Theme.copper-light;
+                wrap: word-wrap;
+            }
+
+            if b.kind == 1: CodeBlock {
+                code: b.text;
+                lang: b.lang;
+                filename: b.filename;
+                code-lines: b.code-lines;
+                copy-request(t) => { root.copy-request(t); }
+                download-request(f, c) => { root.download-request(f, c); }
+            }
+        }
+    }
+}
+
+// ---------- Центральный экран (чат) ----------
+
+component WelcomeView inherits Rectangle {
+    in property <int> theme-id: 0;
+    in property <int> current-tab;
+    in property <string> selected-model;
+    in property <[ModelInfo]> connected-models;
+    in property <string> status;
+    in property <[ChatMsg]> chat-history;
+    in property <bool> generating: false;
+    callback set-tab(int /* index */);
+    callback select-model(string /* value */);
+    callback send-message(string /* text */);
+    callback download-request(string /* filename */, string /* code */);
+    in property <bool> voice-recording: false;
+    in-out property <string> draft-text: "";
+    in property <[AttachInfo]> attachments;
+    callback attach-file();
+    callback toggle-voice();
+    callback remove-attachment(int /* index */);
+
+    out property <length> chat-view-height: flick.height;
+    out property <length> chat-content-height: flick.content-height;
+    in-out property <length> chat-content-y <=> flick.content-y;
+
+    copy-proxy := TextInput {
+        visible: false;
+        height: 0px;
+        width: 0px;
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 0;
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            flick := Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: max(flick.height, chat-col.preferred-height);
+
+                chat-col := VerticalLayout {
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    padding-right: 4px;
+                    spacing: 10px;
+
+                    if root.chat-history.length == 0 && !root.generating: VerticalLayout {
+                        spacing: 0;
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        // Логотип со свечением
+        Rectangle {
+            height: 200px;
+
+            Rectangle {
+                x: (parent.width - 300px) / 2;
+                width: 300px;
+                height: 200px;
+
+                Rectangle {
+                    x: (parent.width - 280px) / 2;
+                    y: (parent.height - 190px) / 2;
+                    width: 280px;
+                    height: 190px;
+                    border-radius: 95px;
+                    background: @radial-gradient(circle, Theme.glow-ring 0%, Theme.glow-ring-0 70%);
+                }
+                Image {
+                    source: root.theme-id >= 2 ? @image-url("images/sakura-logo.png") : @image-url("images/jemchug-logo.png");
+                    x: (parent.width - 170px) / 2;
+                    y: (parent.height - 170px) / 2;
+                    width: 170px;
+                    height: 170px;
+                    image-fit: contain;
+                }
+            }
+        }
+
+        Rectangle { height: 4px; }
+
+        Text {
+            text: L10n.tr("Добро пожаловать в Vireon Assistant!");
+            font-size: 22px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            color: @linear-gradient(90deg, Theme.welcome-grad-1 0%, Theme.welcome-grad-2 60%, Theme.welcome-grad-3 100%);
+        }
+
+        Rectangle { height: 8px; }
+
+        Text {
+            text: L10n.tr("Выберите режим работы или начните чат");
+            font-size: 13px;
+            horizontal-alignment: center;
+            color: Theme.text-dim;
+        }
+
+        Rectangle { height: 12px; }
+
+        // Карточки режимов
+        HorizontalLayout {
+            height: 68px;
+            spacing: 12px;
+            alignment: center;
+
+            ModeCard {
+                width: 264px;
+                title: L10n.tr("Обычный чат");
+                subtitle: L10n.tr("Общайтесь с любой моделью");
+                icon-type: 0;
+                selected: root.current-tab == 0;
+                clicked => { root.set-tab(0); }
+            }
+        }
+
+                        Rectangle { vertical-stretch: 1; }
+                    }
+
+                    for m in root.chat-history: HorizontalLayout {
+                        alignment: m.role == "user" ? end : start;
+                        vertical-stretch: 0;
+                        ChatBubble {
+                            msg: m;
+                            max-width: parent.width * 0.78;
+                            copy-request(t) => {
+                                copy-proxy.text = t;
+                                copy-proxy.select-all();
+                                copy-proxy.copy();
+                            }
+                            download-request(f, c) => { root.download-request(f, c); }
+                        }
+                    }
+
+                    if root.generating: HorizontalLayout {
+                        alignment: start;
+                        vertical-stretch: 0;
+                        TypingBubble { }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+
+        Rectangle { height: 10px; }
+
+        if root.attachments.length > 0: Rectangle {
+            height: 34px;
+            clip: true;
+
+            chips-flick := Flickable {
+                width: 100%;
+                height: 100%;
+
+                chips-row := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    for a[i] in root.attachments: Rectangle {
+                        height: 30px;
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        animate background { duration: 120ms; }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 7px;
+                            spacing: 6px;
+
+                            ClipIcon {
+                                y: (parent.height - self.height) / 2;
+                                width: 13px;
+                                height: 13px;
+                                icon-color: Theme.text-dim;
+                            }
+
+                            Text {
+                                vertical-alignment: center;
+                                text: a.name;
+                                font-size: 11.5px;
+                                color: Theme.text;
+                                overflow: elide;
+                                max-width: 160px;
+                            }
+
+                            Text {
+                                vertical-alignment: center;
+                                text: a.meta;
+                                font-size: 10px;
+                                color: Theme.text-faint;
+                            }
+
+                            del-touch := TouchArea {
+                                width: 16px;
+                                height: 16px;
+                                y: (parent.height - self.height) / 2;
+                                mouse-cursor: pointer;
+                                clicked => { root.remove-attachment(i); }
+
+                                XIcon {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 10px;
+                                    height: 10px;
+                                    icon-color: del-touch.has-hover ? Theme.error : Theme.text-faint;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.attachments.length > 0: Rectangle { height: 8px; }
+
+        // Поле ввода
+        Rectangle {
+            height: 46px;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: input.has-focus ? Theme.copper : Theme.stroke;
+            background: @linear-gradient(180deg, Theme.input-grad-1 0%, Theme.input-grad-2 100%);
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.glow-soft;
+            drop-shadow-offset-y: 3px;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+
+                IconButton {
+                    icon-type: 0;
+                    size: 32px;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.attach-file(); }
+                }
+
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 8px;
+                    border-width: root.voice-recording ? 1px : 0px;
+                    border-color: Theme.error;
+                    background: root.voice-recording ? Theme.del-hover-bg : transparent;
+                    animate background { duration: 160ms; }
+
+                    IconButton {
+                        width: 100%;
+                        height: 100%;
+                        icon-type: 2;
+                        clicked => { root.toggle-voice(); }
+                    }
+                }
+
+                // Текстовое поле
+                Rectangle {
+                    horizontal-stretch: 1;
+                    clip: true;
+
+                    input := TextInput {
+                        width: parent.width;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        font-size: 13px;
+                        color: Theme.text;
+                        single-line: true;
+                        text <=> root.draft-text;
+                        accepted => { root.send-message(input.text); input.text = ""; }
+                    }
+
+                    if input.text == "" && !input.has-focus: Text {
+                        y: (parent.height - self.preferred-height) / 2;
+                        text: L10n.tr("Написать сообщение...");
+                        font-size: 13px;
+                        color: Theme.text-faint;
+                    }
+                }
+
+                ModelChip {
+                    model: root.selected-model;
+                    items: root.connected-models;
+                    y: (parent.height - self.height) / 2;
+                    select-model(value) => { root.select-model(value); }
+                    }
+
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 10px;
+                    background: @linear-gradient(160deg, Theme.btn-grad-1 0%, Theme.btn-grad-2 100%);
+                    drop-shadow-blur: 12px;
+                    drop-shadow-color: Theme.glow;
+                    drop-shadow-offset-y: 2px;
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.send-message(input.text);
+                            input.text = "";
+                        }
+                    }
+
+                    SendIcon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        icon-color: Theme.copper-btn-text;
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 10px; }
+
+        Text {
+            text: root.status != ""
+                ? root.status
+                : (root.connected-models.length == 0
+                    ? L10n.tr("Enter — отправить  •  Подключите модель в настройках")
+                    : L10n.tr("Enter — отправить"));
+            font-size: 10.5px;
+            horizontal-alignment: center;
+            color: root.status.starts-with("Ошибка") || root.status.starts-with("Error") ? Theme.error : Theme.text-faint;
+        }
+    }
+}
+
+// ---------- Переключатель ----------
+
+component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled;
+
+    width: 34px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: root.checked ? Theme.copper-light : Theme.stroke-soft;
+    background: root.checked ? Theme.copper : Theme.row-hover;
+    animate background { duration: 140ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.checked ? Theme.copper-btn-text : Theme.text-dim;
+        animate x { duration: 140ms; }
+    }
+}
+
+// ---------- Радио-вариант ----------
+
+component RadioOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback pick;
+
+    height: 38px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.active ? Theme.copper : Theme.stroke-soft;
+    background: root.active ? Theme.row-active : Theme.row-bg;
+    animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pick(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 16px;
+            Rectangle {
+                x: (parent.width - 16px) / 2;
+                y: (parent.height - 16px) / 2;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: root.active ? Theme.copper-light : Theme.stroke;
+                background: transparent;
+
+                Rectangle {
+                    x: (parent.width - 8px) / 2;
+                    y: (parent.height - 8px) / 2;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.copper-light;
+                    visible: root.active;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: Theme.text;
+        }
+    }
+}
+
+// ---------- Пункт меню настроек ----------
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback open;
+
+    height: 28px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.active ? Theme.user-border : (item-touch.has-hover ? Theme.menu-border : transparent);
+    background: root.active ? Theme.row-active : (item-touch.has-hover ? Theme.row-hover : transparent);
+    animate background { duration: 140ms; }
+
+    item-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+    }
+
+    Text {
+        x: 10px;
+        width: parent.width - 14px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.label;
+        font-size: 11.5px;
+        overflow: elide;
+        color: root.active ? Theme.text : Theme.text-dim;
+        animate color { duration: 140ms; }
+    }
+}
+
+// ---------- Экран настроек ----------
+
+component SettingsView inherits Rectangle {
+    in property <[ModelInfo]> connected-models;
+    in property <string> error;
+    in property <string> status;
+    in property <string> page: "models";
+    in-out property <int> theme-id;
+    in-out property <bool> lang-en;
+    in-out property <bool> opt-auto-scroll;
+    in-out property <bool> opt-open-last;
+    in-out property <string> gen-temperature-text;
+    in-out property <bool> gen-streaming;
+    in-out property <bool> gen-hashing;
+    in-out property <bool> model-edit-open;
+    in-out property <int> model-edit-index;
+    in-out property <string> model-edit-name;
+    in-out property <string> model-edit-id;
+    in-out property <string> model-edit-url;
+    in-out property <[string]> model-edit-keys;
+    in-out property <int> model-edit-active;
+    in-out property <string> model-edit-error;
+    in-out property <string> sys-prompt-default;
+    in-out property <bool> sys-prompt-default-on;
+    in-out property <string> prompt-model-name;
+    in-out property <string> prompt-model-text;
+    in-out property <bool> prompt-model-on;
+    in-out property <string> voice-model: "";
+    in-out property <bool> phrases-enabled;
+    in-out property <string> phrases-count-text;
+    in-out property <[string]> phrases-list;
+    in-out property <string> ack-text;
+    in-out property <bool> tts-enabled;
+    in-out property <string> tts-source;
+    in-out property <string> tts-url-text;
+    in-out property <string> tts-key-text;
+    in-out property <string> tts-model-text;
+    in-out property <string> tts-voice-text;
+    in-out property <string> tts-status;
+    in-out property <float> tts-progress;
+    in-out property <bool> tts-busy;
+    callback add-model(string /* name */, string /* id */, string /* url */, string /* key */, string /* power */);
+    callback voice-changed(string /* model */);
+    callback refresh-models(string /* url */, string /* key */);
+    callback set-model-power(int /* index */, string /* power */);
+    callback remove-model(int /* index */);
+    callback edit-model(int /* index */);
+    callback save-model-edit(int /* index */, string /* name */, string /* id */, string /* url */);
+    callback add-model-key(int /* index */);
+    callback remove-model-key(int /* index */, int /* key index */);
+    callback change-model-key(int /* index */, int /* key index */, string /* key */);
+    callback theme-changed(int /* theme id */);
+    callback lang-changed(bool /* english */);
+    callback opts-changed;
+    callback chatgen-changed;
+    callback save-default-prompt(string /* text */, bool /* enabled */);
+    callback select-prompt-model(string /* name */);
+    callback save-model-prompt(string /* name */, string /* text */, bool /* enabled */);
+    callback phrases-changed;
+    callback greet-count-changed(string /* count */);
+    callback greeting-changed(int /* slot 0-4 */, string /* text */);
+    callback ack-changed(string /* text */);
+    callback tts-changed;
+    callback tts-install;
+    callback tts-launch;
+    callback tts-test;
+    callback close;
+
+    property <bool> models-open: true;
+    property <string> new-name;
+    property <string> new-id;
+    property <string> new-url;
+    property <string> new-key;
+    property <string> auto-url;
+    property <string> auto-key;
+    property <bool> def-saved: false;
+    property <bool> model-saved: false;
+    property <bool> voice-saved: false;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(self.height, settings-col.preferred-height);
+
+    settings-col := VerticalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 18px;
+        padding-bottom: 14px;
+        spacing: 0;
+
+        Text {
+            text: root.page == "theme" ? L10n.tr("Тема оформления")
+                : root.page == "lang" ? L10n.tr("Язык интерфейса")
+                : root.page == "behavior" ? L10n.tr("Поведение приложения")
+                : root.page == "phrases" ? L10n.tr("Готовые фразы")
+                : root.page == "tts" ? L10n.tr("Озвучка (TTS)")
+                : root.page == "prompt" ? L10n.tr("Системный промпт")
+                : root.page == "chatgen" ? L10n.tr("Чат и генерация")
+                : L10n.tr("Модели");
+            font-size: 18px;
+            font-weight: 800;
+            color: @linear-gradient(90deg, Theme.welcome-grad-1 0%, Theme.welcome-grad-2 60%, Theme.welcome-grad-3 100%);
+        }
+
+        Rectangle { height: 4px; }
+
+        Text {
+            text: root.page == "theme" ? L10n.tr("Четыре темы оформления — Жемчуг и Сакура, тёмные и светлые")
+                : root.page == "lang" ? L10n.tr("Русский или English")
+                : root.page == "behavior" ? L10n.tr("Как приложение ведёт себя при работе")
+                : root.page == "phrases" ? L10n.tr("Текстовые фразы, которые нейросеть использует в ответах")
+                : root.page == "tts" ? L10n.tr("Выбор модели озвучки — локально или по API-ключу")
+                : root.page == "prompt" ? L10n.tr("Системные инструкции для моделей")
+                : root.page == "chatgen" ? L10n.tr("Параметры генерации ответов")
+                : L10n.tr("Подключение AI-моделей (OpenAI-совместимый API)");
+            font-size: 12.5px;
+            color: Theme.text-dim;
+        }
+
+        Rectangle { height: 12px; }
+
+        // ===== Страница «Тема оформления» =====
+        if root.page == "theme": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                Text {
+                    text: L10n.tr("Тема оформления");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                RadioOption {
+                    label: L10n.tr("Жемчуг (тёмный)");
+                    active: root.theme-id == 0;
+                    pick => { root.theme-changed(0); }
+                }
+                Text {
+                    text: L10n.tr("Тёмная жемчужная тема с серебристо-голубым акцентом (по умолчанию)");
+                    font-size: 10.5px;
+                    color: Theme.text-faint;
+                }
+
+                RadioOption {
+                    label: L10n.tr("Жемчуг (светлый)");
+                    active: root.theme-id == 1;
+                    pick => { root.theme-changed(1); }
+                }
+                Text {
+                    text: L10n.tr("Светлая жемчужная тема с серебристо-голубым акцентом");
+                    font-size: 10.5px;
+                    color: Theme.text-faint;
+                }
+
+                RadioOption {
+                    label: L10n.tr("Сакура (тёмная)");
+                    active: root.theme-id == 2;
+                    pick => { root.theme-changed(2); }
+                }
+                Text {
+                    text: L10n.tr("Тёмная тема с мягким розовым акцентом");
+                    font-size: 10.5px;
+                    color: Theme.text-faint;
+                }
+
+                RadioOption {
+                    label: L10n.tr("Сакура (светлая)");
+                    active: root.theme-id == 3;
+                    pick => { root.theme-changed(3); }
+                }
+                Text {
+                    text: L10n.tr("Светлая тема с мягким розовым акцентом");
+                    font-size: 10.5px;
+                    color: Theme.text-faint;
+                }
+
+            }
+        }
+
+        // ===== Страница «Язык интерфейса» =====
+        if root.page == "lang": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Язык интерфейса");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                RadioOption {
+                    label: L10n.tr("Русский");
+                    active: !root.lang-en;
+                    pick => { root.lang-changed(false); }
+                }
+
+                RadioOption {
+                    label: "English";
+                    active: root.lang-en;
+                    pick => { root.lang-changed(true); }
+                }
+            }
+        }
+
+        // ===== Страница «Поведение приложения» =====
+        if root.page == "behavior": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Поведение приложения");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Автопрокрутка к новым сообщениям");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.opt-auto-scroll;
+                        toggled => { root.opts-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Открывать последний чат при запуске");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.opt-open-last;
+                        toggled => { root.opts-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Модель распознавания речи");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        width: 170px;
+                        height: 26px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: voice-input.has-focus ? Theme.copper : Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        animate border-color { duration: 120ms; }
+
+                        voice-input := TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            font-size: 12px;
+                            color: Theme.text;
+                            text <=> root.voice-model;
+                        }
+                    }
+
+                    CopperButton {
+                        width: 84px;
+                        height: 26px;
+                        label: L10n.tr("Сохранить");
+                        clicked => {
+                            root.voice-changed(root.voice-model);
+                            root.voice-saved = true;
+                        }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Голосовой ввод: имя STT-модели на сервере выбранной модели (напр. whisper-1, whisper-large-v3)");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
+                if root.voice-saved: Text {
+                    text: L10n.tr("Сохранено ✓");
+                    font-size: 11px;
+                    color: Theme.copper-light;
+                }
+            }
+        }
+
+        // ===== Страница «Готовые фразы» =====
+        if root.page == "phrases": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Готовые фразы");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Готовые фразы включены");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.phrases-enabled;
+                        toggled => { root.phrases-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Кол-во приветствий (1-5)");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        width: 64px;
+                        height: 26px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+
+                        TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            font-size: 12px;
+                            color: Theme.text;
+                            text <=> root.phrases-count-text;
+                        }
+                    }
+
+                    CopperButton {
+                        width: 84px;
+                        height: 26px;
+                        label: L10n.tr("Сохранить");
+                        clicked => { root.greet-count-changed(root.phrases-count-text); }
+                    }
+                }
+
+                Rectangle { height: 4px; }
+
+                for slot[i] in root.phrases-list: HorizontalLayout {
+                    height: 30px;
+                    spacing: 12px;
+
+                    Text {
+                        width: 120px;
+                        text: L10n.tr("Приветствие") + " \{i + 1}";
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    gfield := FieldInput {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        placeholder: L10n.tr("Например: Слушаю, хозяин");
+                        text: slot;
+                        edited => { root.greeting-changed(i, gfield.text); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 12px;
+
+                    Text {
+                        width: 120px;
+                        text: L10n.tr("Включаю (действие)");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    afield := FieldInput {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        placeholder: L10n.tr("Например: Включаю");
+                        text: root.ack-text;
+                        edited => { root.ack-changed(afield.text); }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Фразы сохраняются на ПК и автоматически подставляются в системный промпт — нейросеть сама выведет их в ответ. Приветствие произносится (через озвучку), когда пользователь здоровается; фраза «Включаю» — когда пользователь просит что-то сделать.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // ===== Страница «Озвучка» =====
+        if root.page == "tts": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Озвучка (TTS)");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Озвучка включена");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.tts-enabled;
+                        toggled => { root.tts-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 38px;
+                    spacing: 10px;
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("Локально");
+                        active: root.tts-source == "local";
+                        pick => { root.tts-source = "local"; root.tts-changed(); }
+                    }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("API (ключ)");
+                        active: root.tts-source == "api";
+                        pick => { root.tts-source = "api"; root.tts-changed(); }
+                    }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("ComfyUI");
+                        active: root.tts-source == "comfy";
+                        pick => { root.tts-source = "comfy"; root.tts-changed(); }
+                    }
+                }
+
+                Text {
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Адрес ComfyUI (порт по умолчанию 8188)")
+                        : L10n.tr("Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: root.tts-source == "comfy"
+                        ? "http://127.0.0.1:8188"
+                        : "http://127.0.0.1:8000";
+                    text <=> root.tts-url-text;
+                    edited => { root.tts-changed(); }
+                }
+
+                Text {
+                    text: L10n.tr("API-ключ (только для режима API)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                    visible: root.tts-source == "api";
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: L10n.tr("Ключ (Bearer)");
+                    text <=> root.tts-key-text;
+                    edited => { root.tts-changed(); }
+                    visible: root.tts-source == "api";
+                }
+
+                Text {
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Размер модели Qwen-TTS (0.6B / 1.7B)")
+                        : L10n.tr("Модель озвучки");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: L10n.tr("Например: qwen-tts, tts-1");
+                    text <=> root.tts-model-text;
+                    edited => { root.tts-changed(); }
+                    visible: root.tts-source != "comfy";
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+                    visible: root.tts-source == "comfy";
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: "0.6B";
+                        active: root.tts-model-text == "0.6B";
+                        pick => { root.tts-model-text = "0.6B"; root.tts-changed(); }
+                    }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: "1.7B";
+                        active: root.tts-model-text != "0.6B";
+                        pick => { root.tts-model-text = "1.7B"; root.tts-changed(); }
+                    }
+                }
+
+                Text {
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Голос: референс (dj) или файл .pt из Create Voice (DT.pt)")
+                        : L10n.tr("Голос (необязательно)");
+                    font-size: 12.5px;
+                    color: Theme.text;
+                }
+
+                FieldInput {
+                    height: 30px;
+                    placeholder: root.tts-source == "comfy"
+                        ? L10n.tr("dj или DT.pt")
+                        : L10n.tr("Например: alloy, Eve");
+                    text <=> root.tts-voice-text;
+                    edited => { root.tts-changed(); }
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Сохранить");
+                        clicked => { root.tts-changed(); }
+                    }
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Проверить");
+                        clicked => { root.tts-test(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Установить Qwen-TTS");
+                        clicked => { root.tts-install(); }
+                        visible: root.tts-source != "comfy";
+                    }
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Запустить сервер");
+                        clicked => { root.tts-launch(); }
+                        visible: root.tts-source != "comfy";
+                    }
+                }
+
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.chip-bg;
+                    visible: root.tts-busy || root.tts-progress > 0;
+
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * min(max(root.tts-progress, 0), 1);
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: @linear-gradient(90deg, Theme.copper 0%, Theme.copper-light 100%);
+                    }
+                }
+
+                Text {
+                    text: root.tts-status;
+                    font-size: 11px;
+                    color: Theme.copper-light;
+                    wrap: word-wrap;
+                    visible: root.tts-status != "";
+                }
+
+                Text {
+                    text: L10n.tr("«Установить Qwen-TTS» — один раз скачает сервер и модели (~8.5 ГБ) в ~/.local/share/vireon-assistant/tts/ и включит русский язык. Уже скачанные модели можно просто положить в папку tts/qwen3-tts-server/models/ — скачивание пропустится. «Запустить сервер» — стартует его и сам заполнит поля выше. Референс голоса (клонирование): файлы имя.wav + имя.txt (дословная расшифровка) положите в ~/.local/share/vireon-assistant/tts/voice-references/ — имя файла = имя голоса.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: L10n.tr("Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. ComfyUI — озвучка через ваш Comfy (ноды AILab QwenTTS, клон по референсу). Ответ ассистента и готовые фразы озвучиваются автоматически.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // ===== Страница «Чат и генерация» =====
+        if root.page == "chatgen": Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                Text {
+                    text: L10n.tr("Чат и генерация");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.copper-light;
+                }
+
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Температура");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        width: 90px;
+                        height: 34px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: temp-input.has-focus ? Theme.copper : Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        animate border-color { duration: 120ms; }
+
+                        temp-input := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            font-size: 12.5px;
+                            color: Theme.text;
+                            single-line: true;
+                            text <=> root.gen-temperature-text;
+                            edited => { root.chatgen-changed(); }
+                            accepted => { root.chatgen-changed(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Потоковая печать");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.gen-streaming;
+                        toggled => { root.chatgen-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 12px;
+
+                    Text {
+                        text: L10n.tr("Хеширование");
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    ToggleSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> root.gen-hashing;
+                        toggled => { root.chatgen-changed(); }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Степень случайности ответов (0.0 – 2.0)");
+                    font-size: 11.5px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: L10n.tr("Потоковая печать выводит ответ по мере генерации; хеширование кэширует ответы для одинаковых запросов");
+                    font-size: 11.5px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // ===== Страница «Системный промпт» =====
+        if root.page == "prompt": VerticalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+            spacing: 16px;
+
+            // Общий промпт по умолчанию
+            Rectangle {
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: Theme.stroke-soft;
+                background: Theme.card;
+                drop-shadow-blur: 14px;
+                drop-shadow-color: rgba(0, 0, 0, 0.45);
+                drop-shadow-offset-y: 4px;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        height: 28px;
+                        spacing: 12px;
+
+                        Text {
+                            text: L10n.tr("Общий системный промпт");
+                            font-size: 13px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            color: Theme.copper-light;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Text {
+                            text: root.sys-prompt-default-on ? L10n.tr("Вкл") : L10n.tr("Выкл");
+                            font-size: 10.5px;
+                            vertical-alignment: center;
+                            color: Theme.text-faint;
+                        }
+
+                        ToggleSwitch {
+                            y: (parent.height - self.height) / 2;
+                            checked <=> root.sys-prompt-default-on;
+                            toggled => { root.save-default-prompt(root.sys-prompt-default, root.sys-prompt-default-on); }
+                        }
+                    }
+
+                    Text {
+                        text: L10n.tr("Промпт отправляется модели сообщением system при каждом запросе.");
+                        font-size: 10.5px;
+                        color: Theme.text-faint;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: L10n.tr("Инструкции проекта добавляются отдельно и не перезаписываются этим промптом.");
+                        font-size: 10.5px;
+                        color: Theme.text-faint;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        height: 130px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: def-input.has-focus ? Theme.copper : Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        animate border-color { duration: 120ms; }
+                        clip: true;
+
+                        def-input := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            vertical-alignment: top;
+                            font-size: 12px;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                            text <=> root.sys-prompt-default;
+                        }
+
+                        if def-input.text == "" && !def-input.has-focus: Text {
+                            x: 10px;
+                            y: 8px;
+                            width: parent.width - 20px;
+                            text: L10n.tr("Введите текст системного промпта...");
+                            font-size: 12px;
+                            color: Theme.text-faint;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 32px;
+                            width: 110px;
+                            CopperButton {
+                                width: parent.width;
+                                height: parent.height;
+                                label: L10n.tr("Сохранить");
+                                clicked => {
+                                    root.save-default-prompt(root.sys-prompt-default, root.sys-prompt-default-on);
+                                    root.def-saved = true;
+                                }
+                            }
+                        }
+
+                        if root.def-saved: Text {
+                            text: L10n.tr("Сохранено ✓");
+                            font-size: 11.5px;
+                            vertical-alignment: center;
+                            color: Theme.copper-light;
+                        }
+                    }
+                }
+
+                def-saved-timer := Timer {
+                    interval: 1600ms;
+                    running: root.def-saved;
+                    triggered => { root.def-saved = false; }
+                }
+            }
+
+            // Промпт для конкретной модели
+            Rectangle {
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: Theme.stroke-soft;
+                background: Theme.card;
+                drop-shadow-blur: 14px;
+                drop-shadow-color: rgba(0, 0, 0, 0.45);
+                drop-shadow-offset-y: 4px;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+
+                    Text {
+                        text: L10n.tr("Свой промпт для модели");
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.copper-light;
+                    }
+
+                    Text {
+                        text: L10n.tr("Выберите модель, чтобы задать ей отдельный промпт");
+                        font-size: 10.5px;
+                        color: Theme.text-faint;
+                        wrap: word-wrap;
+                    }
+
+                    // Список моделей
+                    if root.connected-models.length == 0: Rectangle {
+                        height: 46px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        Text {
+                            text: L10n.tr("Модели не подключены");
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: Theme.text-faint;
+                        }
+                    }
+
+                    for m[i] in root.connected-models: Rectangle {
+                        height: 34px;
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: root.prompt-model-name == m.name ? Theme.user-border : Theme.stroke-soft;
+                        background: root.prompt-model-name == m.name ? Theme.row-active : Theme.row-bg;
+                        animate background { duration: 140ms; }
+
+                        pm-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-prompt-model(m.name); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 10px;
+
+                            Text {
+                                text: m.name;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            if m.prompt_set: Text {
+                                text: L10n.tr("Промпт задан");
+                                font-size: 9.5px;
+                                vertical-alignment: center;
+                                color: Theme.copper-light;
+                            }
+                        }
+                    }
+
+                    // Редактор промпта выбранной модели
+                    if root.prompt-model-name != "": VerticalLayout {
+                        spacing: 10px;
+
+                        Rectangle { height: 6px; }
+
+                        HorizontalLayout {
+                            height: 28px;
+                            spacing: 12px;
+
+                            Text {
+                                text: root.prompt-model-name;
+                                font-size: 12.5px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            Text {
+                                text: root.prompt-model-on ? L10n.tr("Вкл") : L10n.tr("Выкл");
+                                font-size: 10.5px;
+                                vertical-alignment: center;
+                                color: Theme.text-faint;
+                            }
+
+                            ToggleSwitch {
+                                y: (parent.height - self.height) / 2;
+                                checked <=> root.prompt-model-on;
+                            }
+                        }
+
+                        Rectangle {
+                            height: 110px;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: model-input.has-focus ? Theme.copper : Theme.stroke-soft;
+                            background: Theme.row-bg;
+                            animate border-color { duration: 120ms; }
+                            clip: true;
+
+                            model-input := TextInput {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                vertical-alignment: top;
+                                font-size: 12px;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                                text <=> root.prompt-model-text;
+                            }
+
+                            if model-input.text == "" && !model-input.has-focus: Text {
+                                x: 10px;
+                                y: 8px;
+                                width: parent.width - 20px;
+                                text: L10n.tr("Введите текст системного промпта...");
+                                font-size: 12px;
+                                color: Theme.text-faint;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+
+                            Rectangle {
+                                height: 32px;
+                                width: 110px;
+                                CopperButton {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    label: L10n.tr("Сохранить");
+                                    clicked => {
+                                        root.save-model-prompt(root.prompt-model-name, root.prompt-model-text, root.prompt-model-on);
+                                        root.model-saved = true;
+                                    }
+                                }
+                            }
+
+                            if root.model-saved: Text {
+                                text: L10n.tr("Сохранено ✓");
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                                color: Theme.copper-light;
+                            }
+                        }
+                    }
+
+                    if root.prompt-model-name == "" && root.connected-models.length > 0: Text {
+                        text: L10n.tr("Промпт не задан");
+                        font-size: 10.5px;
+                        color: Theme.text-faint;
+                    }
+                }
+
+                model-saved-timer := Timer {
+                    interval: 1600ms;
+                    running: root.model-saved;
+                    triggered => { root.model-saved = false; }
+                }
+            }
+        }
+
+        // ===== Страница «Подключённые модели» =====
+        if root.page == "models":
+        // Секция «Модели»
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.stroke-soft;
+            background: Theme.card;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: rgba(0, 0, 0, 0.45);
+            drop-shadow-offset-y: 4px;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                // Заголовок секции с шевроном
+                Rectangle {
+                    height: 28px;
+                    section-area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.models-open = !root.models-open; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: L10n.tr("Модели");
+                            font-size: 15px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            color: Theme.text;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle {
+                            width: 18px;
+                            ChevronIcon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: 14px;
+                                height: 14px;
+                                up: root.models-open;
+                                icon-color: Theme.text-dim;
+                            }
+                        }
+                    }
+                }
+
+                // Содержимое открытой секции
+                if root.models-open: VerticalLayout {
+                    spacing: 10px;
+
+                    // Ручное подключение
+                    Rectangle {
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: L10n.tr("Подключение");
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: Theme.copper-light;
+                            }
+
+                            FieldInput {
+                                placeholder: L10n.tr("Название (напр. gpt-4o)");
+                                text <=> root.new-name;
+                            }
+                            FieldInput {
+                                placeholder: L10n.tr("ID модели (как на сервере, напр. qwen2.5:7b)");
+                                text <=> root.new-id;
+                            }
+                            FieldInput {
+                                placeholder: L10n.tr("Адрес (URL или IP, напр. http://localhost:1234/v1)");
+                                text <=> root.new-url;
+                            }
+                            FieldInput {
+                                placeholder: L10n.tr("API-ключ (необязательно)");
+                                text <=> root.new-key;
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: 110px;
+                                CopperButton {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    label: L10n.tr("Добавить");
+                                    clicked => {
+                                        root.add-model(root.new-name, root.new-id, root.new-url, root.new-key, "Средняя");
+                                        root.new-name = "";
+                                        root.new-id = "";
+                                        root.new-url = "";
+                                        root.new-key = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Автоподключение
+                    Rectangle {
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Text {
+                                    text: L10n.tr("Автоподключение");
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    color: Theme.copper-light;
+                                }
+
+                                Rectangle {
+                                    width: 44px;
+                                    height: 18px;
+                                    border-radius: 6px;
+                                    background: Theme.badge-bg;
+                                    Text {
+                                        text: L10n.tr("авто");
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        color: Theme.copper-light;
+                                    }
+                                }
+                            }
+
+                            FieldInput {
+                                placeholder: L10n.tr("Сервер с моделями (URL или IP)");
+                                text <=> root.auto-url;
+                            }
+                            FieldInput {
+                                placeholder: L10n.tr("API-ключ (необязательно)");
+                                text <=> root.auto-key;
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: 200px;
+                                CopperButton {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    label: L10n.tr("Загрузить список моделей");
+                                    clicked => { root.refresh-models(root.auto-url, root.auto-key); }
+                                }
+                            }
+
+                            Text {
+                                text: L10n.tr("Найденные модели добавятся в список автоматически");
+                                font-size: 11px;
+                                color: Theme.text-faint;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Подключённые модели
+                    Text {
+                        text: L10n.tr("Подключённые модели");
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: Theme.text-dim;
+                    }
+
+                    // Пустое состояние
+                    if root.connected-models.length == 0: Rectangle {
+                        height: 46px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+                        Text {
+                            text: L10n.tr("Модели не подключены");
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: Theme.text-faint;
+                        }
+                    }
+
+                    // Список подключённых моделей
+                    for m[i] in root.connected-models : Rectangle {
+                        height: 40px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: Theme.stroke-soft;
+                        background: Theme.row-bg;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 10px;
+
+                            Rectangle {
+                                width: 8px;
+                                Rectangle {
+                                    x: (parent.width - 8px) / 2;
+                                    y: (parent.height - 8px) / 2;
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.copper-light;
+                                }
+                            }
+
+                            Text {
+                                text: m.name;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+
+                            if !m.manual: Rectangle {
+                                width: 44px;
+                                Rectangle {
+                                    y: (parent.height - 18px) / 2;
+                                    width: parent.width;
+                                    height: 18px;
+                                    border-radius: 6px;
+                                    background: Theme.badge-bg;
+                                    Text {
+                                        width: 100%;
+                                        height: 100%;
+                                        text: L10n.tr("авто");
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        color: Theme.copper-light;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 72px;
+                                Rectangle {
+                                    y: (parent.height - 18px) / 2;
+                                    width: parent.width;
+                                    height: 18px;
+                                    border-radius: 6px;
+                                    background: Theme.badge-bg;
+                                    Text {
+                                        width: 100%;
+                                        height: 100%;
+                                        text: m.local ? L10n.tr("локальная") : L10n.tr("облачная");
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        color: m.local ? Theme.copper-light : Theme.text-dim;
+                                    }
+                                }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+
+                            Rectangle {
+                                width: 26px;
+                                Rectangle {
+                                    y: (parent.height - 26px) / 2;
+                                    width: parent.width;
+                                    height: 26px;
+                                    border-radius: 7px;
+                                    background: pen-touch.has-hover ? Theme.hover-bg : transparent;
+                                    animate background { duration: 120ms; }
+
+                                    pen-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.edit-model(i); }
+                                    }
+
+                                    PencilIcon {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        width: 13px;
+                                        height: 13px;
+                                        icon-color: pen-touch.has-hover ? Theme.copper-light : Theme.text-faint;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 26px;
+                                Rectangle {
+                                    y: (parent.height - 26px) / 2;
+                                    width: parent.width;
+                                    height: 26px;
+                                    border-radius: 7px;
+                                    background: del-touch.has-hover ? Theme.del-hover-bg : transparent;
+                                    animate background { duration: 120ms; }
+
+                                    del-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.remove-model(i); }
+                                    }
+
+                                    XIcon {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        width: 12px;
+                                        height: 12px;
+                                        icon-color: del-touch.has-hover ? Theme.error : Theme.text-faint;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+
+                    if root.status != "": Text {
+                        text: root.status;
+                        font-size: 11.5px;
+                        color: Theme.copper-light;
+                        wrap: word-wrap;
+                    }
+
+                    if root.error != "": Text {
+                        text: root.error;
+                        font-size: 11.5px;
+                        color: Theme.error;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // Ограничитель: свободное место уходит вниз, блоки не растягиваются
+        Rectangle { vertical-stretch: 1; }
+
+    // ===== Диалог настройки модели =====
+    if root.model-edit-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000080;
+
+        TouchArea { }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 430px;
+            height: min(parent.height - 40px, edit-col.preferred-height + 32px);
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.menu-border;
+            background: Theme.card;
+            clip: true;
+
+            edit-col := VerticalLayout {
+                x: 16px;
+                y: 16px;
+                width: parent.width - 32px;
+                spacing: 9px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: L10n.tr("Настройка модели");
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 7px;
+                        background: edit-close-touch.has-hover ? Theme.del-hover-bg : transparent;
+                        animate background { duration: 120ms; }
+                        edit-close-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.model-edit-open = false; }
+                        }
+                        XIcon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 12px;
+                            height: 12px;
+                            icon-color: edit-close-touch.has-hover ? Theme.error : Theme.text-faint;
+                        }
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Название");
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: Theme.stroke-soft;
+                    background: Theme.chip-bg;
+                    TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        y: (parent.height - self.preferred-height) / 2;
+                        font-size: 12.5px;
+                        color: Theme.text;
+                        text <=> root.model-edit-name;
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("ID модели");
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: Theme.stroke-soft;
+                    background: Theme.chip-bg;
+                    TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        y: (parent.height - self.preferred-height) / 2;
+                        font-size: 12.5px;
+                        color: Theme.text;
+                        text <=> root.model-edit-id;
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("Адрес URL/IP");
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: Theme.stroke-soft;
+                    background: Theme.chip-bg;
+                    TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        y: (parent.height - self.preferred-height) / 2;
+                        font-size: 12.5px;
+                        color: Theme.text;
+                        text <=> root.model-edit-url;
+                    }
+                }
+
+                Text {
+                    text: L10n.tr("API-ключи");
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+
+                for k[j] in root.model-edit-keys: HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: j == root.model-edit-active ? Theme.copper : Theme.stroke-soft;
+                        background: Theme.chip-bg;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            spacing: 6px;
+                            Rectangle {
+                                width: 8px;
+                                Rectangle {
+                                    x: (parent.width - 6px) / 2;
+                                    y: (parent.height - 6px) / 2;
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: j == root.model-edit-active ? Theme.copper-light : Theme.text-faint;
+                                }
+                            }
+                            TextInput {
+                                y: (parent.height - self.preferred-height) / 2;
+                                horizontal-stretch: 1;
+                                font-size: 12px;
+                                color: Theme.text;
+                                text: k;
+                                edited => { root.change-model-key(root.model-edit-index, j, self.text); }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 7px;
+                        background: key-del-touch.has-hover ? Theme.del-hover-bg : transparent;
+                        animate background { duration: 120ms; }
+                        key-del-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.remove-model-key(root.model-edit-index, j); }
+                        }
+                        XIcon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 11px;
+                            height: 11px;
+                            icon-color: key-del-touch.has-hover ? Theme.error : Theme.text-faint;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 30px;
+                    border-radius: 9px;
+                    border-width: 1px;
+                    border-color: add-key-touch.has-hover ? Theme.copper : Theme.stroke-soft;
+                    background: add-key-touch.has-hover ? Theme.hover-bg : Theme.chip-bg;
+                    animate background { duration: 120ms; }
+                    add-key-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.add-model-key(root.model-edit-index); }
+                    }
+                    Text {
+                        width: parent.width;
+                        text: L10n.tr("Добавить api-ключ");
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: Theme.copper-light;
+                    }
+                }
+
+                if root.model-edit-error != "": Text {
+                    text: root.model-edit-error;
+                    font-size: 11px;
+                    color: Theme.error;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    height: 34px;
+                    border-radius: 9px;
+                    background: @linear-gradient(180deg, Theme.user-border 0%, Theme.user-grad-2 100%);
+                    edit-save-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.save-model-edit(root.model-edit-index, root.model-edit-name, root.model-edit-id, root.model-edit-url); }
+                    }
+                    Text {
+                        width: parent.width;
+                        text: L10n.tr("Сохранить");
+                        font-size: 12.5px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                    }
+                }
+            }
+        }
+    }
+}
+    }
+}
+
+// ---------- Главное окно ----------
+
+
+export component AppWindow inherits Window {
+    title: "Vireon Assistant";
+    preferred-width: 880px;
+    preferred-height: 550px;
+    min-width: 640px;
+    min-height: 400px;
+    background: @linear-gradient(165deg, Theme.bg-grad-1 0%, Theme.bg-grad-2 55%, Theme.bg-grad-3 100%);
+
+    in-out property <int> current-tab: 0;
+    in-out property <string> selected-model: "";
+    in-out property <[ModelInfo]> connected-models;
+    in-out property <string> status: "";
+    in-out property <string> settings-error: "";
+    in-out property <string> settings-status: "";
+    in-out property <bool> settings-open: false;
+    in-out property <[ChatMsg]> chat-history;
+    in-out property <bool> generating: false;
+    in-out property <string> settings-page: "models";
+    in-out property <int> theme-id: 0;
+    in-out property <bool> lang-en: false;
+    in-out property <bool> opt-auto-scroll: true;
+    in-out property <bool> opt-open-last: true;
+    in-out property <string> gen-temperature-text: "0.7";
+    in-out property <bool> gen-streaming: false;
+    in-out property <bool> gen-hashing: false;
+    in-out property <bool> model-edit-open: false;
+    in-out property <int> model-edit-index: 0;
+    in-out property <string> model-edit-name: "";
+    in-out property <string> model-edit-id: "";
+    in-out property <string> model-edit-url: "";
+    in-out property <[string]> model-edit-keys;
+    in-out property <int> model-edit-active: 0;
+    in-out property <string> model-edit-error: "";
+    in-out property <string> sys-prompt-default: "";
+    in-out property <bool> sys-prompt-default-on: false;
+    in-out property <string> prompt-model-name: "";
+    in-out property <string> prompt-model-text: "";
+    in-out property <bool> prompt-model-on: false;
+    in-out property <string> voice-model: "";
+    in property <bool> voice-recording: false;
+    in-out property <bool> phrases-enabled: false;
+    in-out property <string> phrases-count-text: "3";
+    in-out property <[string]> phrases-list;
+    in-out property <string> ack-text: "";
+    in-out property <bool> tts-enabled: false;
+    in-out property <string> tts-source: "local";
+    in-out property <string> tts-url-text: "";
+    in-out property <string> tts-key-text: "";
+    in-out property <string> tts-model-text: "";
+    in-out property <string> tts-voice-text: "";
+    in-out property <string> tts-status: "";
+    in-out property <float> tts-progress: 0;
+    in-out property <bool> tts-busy: false;
+    in-out property <string> draft-text: "";
+    in-out property <[AttachInfo]> attachments;
+
+    callback send-message(string /* text */);
+    callback pick-attach-file() -> string;
+    callback add-model(string /* name */, string /* id */, string /* url */, string /* key */, string /* power */);
+    callback refresh-models(string /* url */, string /* key */);
+    callback set-model-power(int /* index */, string /* power */);
+    callback remove-model(int /* index */);
+    callback edit-model(int /* index */);
+    callback save-model-edit(int /* index */, string /* name */, string /* id */, string /* url */);
+    callback add-model-key(int /* index */);
+    callback remove-model-key(int /* index */, int /* key index */);
+    callback change-model-key(int /* index */, int /* key index */, string /* key */);
+    callback download-file(string /* filename */, string /* code */);
+    callback theme-changed(int /* theme id */);
+    callback lang-changed(bool /* english */);
+    callback opts-changed;
+    callback chatgen-changed;
+    callback save-default-prompt(string /* text */, bool /* enabled */);
+    callback select-prompt-model(string /* name */);
+    callback save-model-prompt(string /* name */, string /* text */, bool /* enabled */);
+    callback attach-file;
+    callback toggle-voice;
+    callback remove-attachment(int /* index */);
+    callback voice-changed(string /* model */);
+    callback phrases-changed;
+    callback greet-count-changed(string /* count */);
+    callback greeting-changed(int /* slot 0-4 */, string /* text */);
+    callback ack-changed(string /* text */);
+    callback tts-changed;
+    callback tts-install;
+    callback tts-launch;
+    callback tts-test;
+
+
+    out property <length> chat-view-height: wv.chat-view-height;
+    out property <length> chat-content-height: wv.chat-content-height;
+    in-out property <length> chat-content-y <=> wv.chat-content-y;
+    in property <string> key-toast-text;
+    in property <bool> key-toast-visible: false;
+
+    public function set-tab(index: int) {
+        root.current-tab = index == 1 ? root.current-tab : index;
+    }
+
+    HorizontalLayout {
+
+        // ===== Левая панель =====
+        Rectangle {
+            width: 224px;
+            background: @linear-gradient(180deg, Theme.side-grad-1 0%, Theme.side-grad-2 100%);
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 0;
+
+                // Логотип
+                Rectangle {
+                    height: 48px;
+
+                    Image {
+                        source: root.theme-id >= 2 ? @image-url("images/sakura-logo.png") : @image-url("images/jemchug-logo.png");
+                        x: 0px;
+                        y: (parent.height - 44px) / 2;
+                        width: 44px;
+                        height: 44px;
+                        image-fit: contain;
+                    }
+                    Text {
+                        x: 52px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: "Vireon Assistant";
+                        font-size: 19px;
+                        font-weight: 800;
+                        letter-spacing: 0.5px;
+                        color: @linear-gradient(90deg, Theme.logo-grad-1 0%, Theme.logo-grad-2 100%);
+                    }
+                }
+
+                Rectangle { height: 16px; }
+
+                // Кнопка «Чат»
+                Rectangle {
+                    height: 40px;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: !root.settings-open ? Theme.copper : Theme.menu-border;
+                    background: !root.settings-open
+                        ? Theme.row-active
+                        : (chat-home.has-hover ? Theme.row-hover : Theme.row-bg);
+                    animate background { duration: 140ms; }
+                    animate border-color { duration: 140ms; }
+
+                    chat-home := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.settings-open = false; }
+                    }
+
+                    ChatIcon {
+                        x: 12px;
+                        y: (parent.height - 16px) / 2;
+                        width: 16px;
+                        height: 16px;
+                        icon-color: !root.settings-open || chat-home.has-hover ? Theme.copper-light : Theme.text-dim;
+                    }
+                    Text {
+                        x: 36px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: L10n.tr("Чат");
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: !root.settings-open || chat-home.has-hover ? Theme.text : Theme.text-dim;
+                        animate color { duration: 140ms; }
+                    }
+                }
+
+                Rectangle { height: 16px; }
+
+                Text {
+                    text: L10n.tr("Общее");
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    letter-spacing: 0.8px;
+                    color: Theme.text-faint;
+                }
+
+                Rectangle { height: 6px; }
+
+                NavItem {
+                    label: L10n.tr("Тема оформления");
+                    active: root.settings-open && root.settings-page == "theme";
+                    open => { root.settings-page = "theme"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Язык интерфейса");
+                    active: root.settings-open && root.settings-page == "lang";
+                    open => { root.settings-page = "lang"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Поведение приложения");
+                    active: root.settings-open && root.settings-page == "behavior";
+                    open => { root.settings-page = "behavior"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Готовые фразы");
+                    active: root.settings-open && root.settings-page == "phrases";
+                    open => { root.settings-page = "phrases"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Озвучка (TTS)");
+                    active: root.settings-open && root.settings-page == "tts";
+                    open => { root.settings-page = "tts"; root.settings-open = true; }
+                }
+
+                Rectangle { height: 16px; }
+
+                Text {
+                    text: L10n.tr("Модели");
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    letter-spacing: 0.8px;
+                    color: Theme.text-faint;
+                }
+
+                Rectangle { height: 6px; }
+
+                NavItem {
+                    label: L10n.tr("Чат и генерация");
+                    active: root.settings-open && root.settings-page == "chatgen";
+                    open => { root.settings-page = "chatgen"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Подключённые");
+                    active: root.settings-open && root.settings-page == "models";
+                    open => { root.settings-page = "models"; root.settings-open = true; }
+                }
+                NavItem {
+                    label: L10n.tr("Системный промпт");
+                    active: root.settings-open && root.settings-page == "prompt";
+                    open => { root.settings-page = "prompt"; root.settings-open = true; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // ===== Центральная область =====
+        Rectangle {
+            horizontal-stretch: 1;
+
+            wv := WelcomeView {
+                width: 100%;
+                height: 100%;
+                visible: !root.settings-open;
+                theme-id: root.theme-id;
+                current-tab: root.current-tab;
+                set-tab(index) => { root.set-tab(index); }
+                selected-model: root.selected-model;
+                connected-models: root.connected-models;
+                status: root.status;
+                chat-history: root.chat-history;
+                generating: root.generating;
+                select-model(value) => { root.selected-model = value; }
+                send-message(text) => { root.send-message(text); }
+                download-request(f, c) => { root.download-file(f, c); }
+                voice-recording: root.voice-recording;
+                draft-text <=> root.draft-text;
+                attachments: root.attachments;
+                attach-file => { root.attach-file(); }
+                toggle-voice => { root.toggle-voice(); }
+                remove-attachment(i) => { root.remove-attachment(i); }
+            }
+
+            if root.settings-open: SettingsView {
+                width: 100%;
+                height: 100%;
+                page: root.settings-page;
+                connected-models: root.connected-models;
+                error: root.settings-error;
+                status: root.settings-status;
+                theme-id <=> root.theme-id;
+                lang-en <=> root.lang-en;
+                opt-auto-scroll <=> root.opt-auto-scroll;
+                opt-open-last <=> root.opt-open-last;
+                gen-temperature-text <=> root.gen-temperature-text;
+                gen-streaming <=> root.gen-streaming;
+                gen-hashing <=> root.gen-hashing;
+                sys-prompt-default <=> root.sys-prompt-default;
+                sys-prompt-default-on <=> root.sys-prompt-default-on;
+                model-edit-open <=> root.model-edit-open;
+                model-edit-index <=> root.model-edit-index;
+                model-edit-name <=> root.model-edit-name;
+                model-edit-id <=> root.model-edit-id;
+                model-edit-url <=> root.model-edit-url;
+                model-edit-keys <=> root.model-edit-keys;
+                model-edit-active <=> root.model-edit-active;
+                model-edit-error <=> root.model-edit-error;
+                prompt-model-name <=> root.prompt-model-name;
+                prompt-model-text <=> root.prompt-model-text;
+                prompt-model-on <=> root.prompt-model-on;
+                add-model(name, id, url, key, power) => { root.add-model(name, id, url, key, power); }
+                voice-model <=> root.voice-model;
+                voice-changed(m) => { root.voice-changed(m); }
+                refresh-models(url, key) => { root.refresh-models(url, key); }
+                set-model-power(index, power) => { root.set-model-power(index, power); }
+                remove-model(index) => { root.remove-model(index); }
+                edit-model(index) => { root.edit-model(index); }
+                save-model-edit(index, name, id, url) => { root.save-model-edit(index, name, id, url); }
+                add-model-key(index) => { root.add-model-key(index); }
+                remove-model-key(index, key) => { root.remove-model-key(index, key); }
+                change-model-key(index, key, text) => { root.change-model-key(index, key, text); }
+                theme-changed(id) => { root.theme-changed(id); }
+                lang-changed(en) => { root.lang-changed(en); }
+                opts-changed => { root.opts-changed(); }
+                chatgen-changed => { root.chatgen-changed(); }
+                save-default-prompt(text, enabled) => { root.save-default-prompt(text, enabled); }
+                select-prompt-model(name) => { root.select-prompt-model(name); }
+                save-model-prompt(name, text, enabled) => { root.save-model-prompt(name, text, enabled); }
+                phrases-enabled <=> root.phrases-enabled;
+                phrases-count-text <=> root.phrases-count-text;
+                phrases-list <=> root.phrases-list;
+                ack-text <=> root.ack-text;
+                phrases-changed => { root.phrases-changed(); }
+                greet-count-changed(t) => { root.greet-count-changed(t); }
+                greeting-changed(i, t) => { root.greeting-changed(i, t); }
+                ack-changed(t) => { root.ack-changed(t); }
+                tts-enabled <=> root.tts-enabled;
+                tts-source <=> root.tts-source;
+                tts-url-text <=> root.tts-url-text;
+                tts-key-text <=> root.tts-key-text;
+                tts-model-text <=> root.tts-model-text;
+                tts-voice-text <=> root.tts-voice-text;
+                tts-changed => { root.tts-changed(); }
+                tts-status <=> root.tts-status;
+                tts-progress <=> root.tts-progress;
+                tts-busy <=> root.tts-busy;
+                tts-install => { root.tts-install(); }
+                tts-launch => { root.tts-launch(); }
+                tts-test => { root.tts-test(); }
+                close => { root.settings-open = false; }
+            }
+        }
+    }
+
+    // ===== Всплывающее уведомление о переключении API-ключа =====
+    if root.key-toast-visible: Rectangle {
+        x: parent.width - self.width - 20px;
+        y: 20px;
+        width: min(max(key-toast-text.preferred-width + 44px, 280px), 420px);
+        height: 42px;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.copper;
+        background: Theme.card;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: rgba(0, 0, 0, 0.5);
+        drop-shadow-offset-y: 3px;
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 10px;
+
+            key-toast-text := Text {
+                height: parent.height;
+                vertical-alignment: center;
+                text: root.key-toast-text;
+                font-size: 12px;
+                font-weight: 600;
+                wrap: no-wrap;
+                overflow: elide;
+                color: Theme.copper-light;
+            }
+        }
+    }
+}
