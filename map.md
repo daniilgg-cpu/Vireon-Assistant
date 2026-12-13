@@ -21,7 +21,7 @@ Vireon-Assistant/
 ├── prompts/
 │   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   └── main.rs              # ВЕСЬ код (~4750 строк, монолит унаследован от Vireon)
+│   └── main.rs              # ВЕСЬ код (~4970 строк, монолит унаследован от Vireon)
 ├── voice-references/
 │   └── README.md            # Формат референсов голоса (имя.wav + имя.txt) и путь на ПК
 └── ui/
@@ -40,8 +40,8 @@ Vireon-Assistant/
 | 745–880 | Системные диалоги файлов (zenity/kdialog): `pick_open_file` и др. |
 | 1660–1930 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
 | 1160–1230 | `voice_state()`, `VoiceRec`, `normalize_audio_endpoint` |
-| 880–965 | Хелперы TTS-установки: `tts_install_dir`, `tts_set_status`, `tts_set_busy`, `tts_set_progress`, `last_log_percent` (парсинг «NN%» из install.log), `find_model_dir`, `upsert_env_var`, `first_voice_name` |
-| 1065–1310 | Система озвучки: `phrase_cache_dir`, `fnv1a_str`, `strip_code_blocks`, `split_sentences`, `sentence_end_byte`, `tts_synthesize` (POST /v1/audio/speech → temp wav/mp3), `play_audio_file_blocking`, очередь `TTS_SENDER` + `tts_enqueue` + `tts_worker` (последовательное воспроизведение), `tts_stream_begin` (озвучка завершённых предложений пока LLM генерирует), `tts_warm_up` (прогрев сервера), `phrase_intent`, `maybe_play_phrase` |
+| 880–1030 | Хелперы TTS-установки: `tts_install_dir` (учитывает `VIREON_TTS_DIR`), `tts_set_status`, `tts_set_busy`, `tts_set_progress`, `last_log_percent` (парсинг «NN%» из install.log), `remove_hf_locks` (очистка зависших HF-локов), `disk_free_bytes` (через `df`), `find_model_dir`, `upsert_env_var`, `first_voice_name` |
+| 1115–1400 | Система озвучки: `phrase_cache_dir`, `fnv1a_str`, `strip_code_blocks`, `split_sentences`, `sentence_end_byte`, `tts_synthesize` (POST /v1/audio/speech → temp wav/mp3), `play_audio_file_blocking`, очередь `TTS_SENDER` + `tts_enqueue` + `tts_worker` (последовательное воспроизведение), `tts_stream_begin` (озвучка завершённых предложений пока LLM генерирует), `tts_warm_up` (прогрев сервера), `phrase_intent`, `maybe_play_phrase` |
 | 1310–1600 | `phrases_prompt` (инъекция фраз в системный промпт), `request_transcription` |
 | 1440–1530 | Вложения: `collect_attachments`, `refresh_attachments` |
 | 1935–2080 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
@@ -54,7 +54,7 @@ Vireon-Assistant/
 | ~2875 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
 | ~2890 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
 | ~2941 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
-| ~3164 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков (в т.ч. `on_tts_install` ~4176 / `on_tts_launch` ~4329 с ползунком прогресса и прогревом сервера), close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
+| ~3379 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков (в т.ч. `on_tts_install` ~4176 / `on_tts_launch` ~4329 с ползунком прогресса и прогревом сервера), close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
 | конец | `mod tests` — 7 юнит-тестов (chat_request_body, cache_key, parse_markdown, settings_roundtrip, model_cfg, is_local_url, highlight_code) |
 
 ## Структура ui/app-window.slint

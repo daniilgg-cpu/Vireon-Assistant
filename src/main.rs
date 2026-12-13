@@ -965,6 +965,9 @@ fn tts_endpoint(url: &str) -> String {
 }
 
 fn tts_install_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("VIREON_TTS_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
     if let Some(d) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(d).join("vireon-assistant/tts"));
     }
@@ -1010,12 +1013,49 @@ fn last_log_percent(path: &Path) -> Option<i32> {
     None
 }
 
+fn remove_hf_locks(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.filter_map(|e| e.ok()) {
+        let p = e.path();
+        if p.is_dir() {
+            remove_hf_locks(&p);
+        } else if p.extension().map(|x| x == "lock").unwrap_or(false) {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+}
+
+fn disk_free_bytes(path: &Path) -> Option<u64> {
+    let out = Command::new("df")
+        .args(["--output=avail", "-B1"])
+        .arg(path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines().nth(1)?.trim().parse::<u64>().ok()
+}
+
+fn gb_str(bytes: u64) -> String {
+    format!("{:.1}", bytes as f64 / 1e9)
+}
+
 fn tts_repair_models(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
     let models_dir = repo.join("models");
     let mut repaired = false;
+    if models_dir.join(".cache").exists() {
+        remove_hf_locks(&models_dir.join(".cache"));
+    }
     if let Ok(rd) = std::fs::read_dir(&models_dir) {
         for e in rd.filter_map(|e| e.ok()) {
             let p = e.path();
+            if p.is_dir() && p.join(".cache").exists() {
+                remove_hf_locks(&p.join(".cache"));
+            }
             if p.is_dir() && p.join("config.json").exists() && !model_dir_complete(&p) {
                 let name = e.file_name().to_string_lossy().to_string();
                 tts_set_status(
@@ -1035,6 +1075,28 @@ fn tts_repair_models(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
 }
 
 fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
+    let need_download = find_model_dir(&repo.join("models"), "VoiceDesign").is_none()
+        || find_model_dir(&repo.join("models"), "Base").is_none();
+    if need_download {
+        if let Some(free) = disk_free_bytes(repo) {
+            const NEED: u64 = 9_000_000_000;
+            if free < NEED {
+                let free_gb = gb_str(free);
+                let path_str = repo.display().to_string();
+                tts_set_busy(ui, false);
+                tts_set_progress(ui, 0.0);
+                tts_set_status(
+                    ui,
+                    trf(
+                        "Недостаточно места: нужно ~9 ГБ, свободно {} ГБ на {}. Освободите место или задайте VIREON_TTS_DIR=/путь/на/другом/диске и переустановите",
+                        "Not enough disk space: need ~9 GB, only {} GB free on {}. Free up space or set VIREON_TTS_DIR=/path/on/another/disk and reinstall",
+                        &[&free_gb, &path_str],
+                    ),
+                );
+                return false;
+            }
+        }
+    }
     let log_path = repo.join("install.log");
     let _ = std::fs::write(&log_path, b"");
     let mut cmd = Command::new("bash");
