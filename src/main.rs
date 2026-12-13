@@ -163,6 +163,7 @@ fn request_chat(
         }
     }
     let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(120))
         .timeout_write(Duration::from_secs(30))
         .build();
@@ -191,6 +192,7 @@ fn post_chat(
     images: &[(String, String)],
 ) -> Result<ureq::Response, String> {
     let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(120))
         .timeout_write(Duration::from_secs(30))
         .build();
@@ -358,6 +360,46 @@ thread_local! {
         std::cell::RefCell::new(None);
 }
 
+thread_local! {
+    static GEN_STATUS_TIMER: std::cell::RefCell<Option<slint::Timer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn start_gen_status_timer(ui_weak: slint::Weak<AppWindow>) {
+    let start = std::time::Instant::now();
+    GEN_STATUS_TIMER.with(|t| {
+        let mut guard = t.borrow_mut();
+        let timer = guard.get_or_insert_with(slint::Timer::default);
+        timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if !ui.get_generating() {
+                GEN_STATUS_TIMER.with(|t| {
+                    if let Some(timer) = t.borrow_mut().as_mut() {
+                        timer.stop();
+                    }
+                });
+                return;
+            }
+            let secs = start.elapsed().as_secs();
+            let mut msg = trf(
+                "Жду ответ модели… {} с",
+                "Waiting for model reply… {} s",
+                &[&secs],
+            );
+            if secs >= 45 {
+                msg.push_str(" · ");
+                msg.push_str(trs(
+                    "сервер модели долго не отвечает (если он на той же GPU, что ComfyUI — он ждёт VRAM)",
+                    "the model server is slow to reply (if it shares the GPU with ComfyUI, it may be waiting for VRAM)",
+                ));
+            }
+            ui.set_status(msg.into());
+        });
+    });
+}
+
 fn persist_active_key(
     ui_weak: &slint::Weak<AppWindow>,
     settings: &Arc<Mutex<AppSettings>>,
@@ -417,6 +459,7 @@ fn persist_active_key(
 
 fn fetch_models(base: &str, key: &str) -> Result<Vec<String>, String> {
     let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
         .timeout_write(Duration::from_secs(10))
         .build();
@@ -4395,6 +4438,7 @@ fn main() -> Result<(), slint::PlatformError> {
         save_sessions(&sessions_send.lock().unwrap(), send_idx);
         ui.set_generating(true);
         ui.set_status(trf("Отправка запроса к {}...", "Sending request to {}...", &[&cfg.name]).into());
+        start_gen_status_timer(ui_weak.clone());
         let snapshot = sessions_send.lock().unwrap()[send_idx].messages.clone();
         let sys_prompt = merge_system_prompts(&[
             system_prompt_for(&settings_send.lock().unwrap(), &cfg.name),
