@@ -1010,6 +1010,19 @@ fn last_log_percent(path: &Path) -> Option<i32> {
     None
 }
 
+fn log_tail(path: &Path, max_chars: usize) -> String {
+    let data = std::fs::read(path).unwrap_or_default();
+    let text = String::from_utf8_lossy(&data);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let from = lines.len().saturating_sub(5);
+    let mut tail = lines[from..].join(" | ");
+    let chars: Vec<char> = tail.chars().collect();
+    if chars.len() > max_chars {
+        tail = chars[chars.len() - max_chars..].iter().collect();
+    }
+    tail
+}
+
 fn first_voice_name(dir: &Path) -> Option<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .ok()?
@@ -4382,33 +4395,44 @@ fn main() -> Result<(), slint::PlatformError> {
                     &format!("models/{d}"),
                 );
             }
-            let log = std::fs::File::create(repo.join("tts-server.log"));
+            let log_path = repo.join("tts-server.log");
+            let log = std::fs::File::create(&log_path);
             let mut cmd = Command::new("bash");
-            cmd.arg("deploy/run-tts.sh")
-                .current_dir(&repo)
-                .stderr(std::process::Stdio::null());
+            cmd.arg("deploy/run-tts.sh").current_dir(&repo);
             match log {
                 Ok(f) => {
+                    if let Ok(err_f) = f.try_clone() {
+                        cmd.stderr(std::process::Stdio::from(err_f));
+                    }
                     cmd.stdout(std::process::Stdio::from(f));
                 }
                 Err(_) => {
                     cmd.stdout(std::process::Stdio::null());
+                    cmd.stderr(std::process::Stdio::null());
                 }
             }
-            if let Err(_) = cmd.spawn() {
-                tts_set_busy(&ui_launch, false);
-                tts_set_status(
-                    &ui_launch,
-                    trs(
-                        "Не удалось запустить run-tts.sh — смотрите tts-server.log",
-                        "Failed to start run-tts.sh — see tts-server.log",
-                    ),
-                );
-                return;
-            }
+            let mut child = match cmd.spawn() {
+                Ok(c) => c,
+                Err(_) => {
+                    tts_set_busy(&ui_launch, false);
+                    tts_set_status(
+                        &ui_launch,
+                        trs(
+                            "Не удалось запустить run-tts.sh — смотрите tts-server.log",
+                            "Failed to start run-tts.sh — see tts-server.log",
+                        ),
+                    );
+                    return;
+                }
+            };
             let mut ready = false;
+            let mut exited = false;
             for attempt in 0..120 {
                 thread::sleep(Duration::from_secs(3));
+                if let Ok(Some(_)) = child.try_wait() {
+                    exited = true;
+                    break;
+                }
                 tts_set_progress(&ui_launch, (attempt + 1) as f32 / 120.0);
                 if let Ok(resp) = ureq::get("http://127.0.0.1:8002/health")
                     .timeout(Duration::from_secs(2))
@@ -4423,13 +4447,20 @@ fn main() -> Result<(), slint::PlatformError> {
             if !ready {
                 tts_set_busy(&ui_launch, false);
                 tts_set_progress(&ui_launch, 0.0);
-                tts_set_status(
-                    &ui_launch,
+                let tail = log_tail(&log_path, 300);
+                let msg = if exited {
                     trs(
-                        "Сервер не ответил за 6 минут — смотрите tts/qwen3-tts-server/tts-server.log",
-                        "Server did not answer within 6 minutes — see tts/qwen3-tts-server/tts-server.log",
-                    ),
-                );
+                        "Сервер завершился с ошибкой. Лог: {tail}",
+                        "Server exited with an error. Log: {tail}",
+                    )
+                } else {
+                    trs(
+                        "Сервер не ответил за 6 минут. Лог: {tail}",
+                        "Server did not answer within 6 minutes. Log: {tail}",
+                    )
+                };
+                let msg = msg.replace("{tail}", &tail);
+                tts_set_status(&ui_launch, msg);
                 return;
             }
             let voice = first_voice_name(&voices_dir).or_else(|| first_voice_name(&repo.join("voices")));
