@@ -995,6 +995,49 @@ fn tts_set_status(ui: &slint::Weak<AppWindow>, msg: String) {
     let _ = ui.upgrade_in_event_loop(move |u| u.set_tts_status(msg.into()));
 }
 
+fn tts_set_busy(ui: &slint::Weak<AppWindow>, busy: bool) {
+    let _ = ui.upgrade_in_event_loop(move |u| u.set_tts_busy(busy));
+}
+
+fn tts_set_progress(ui: &slint::Weak<AppWindow>, value: f32) {
+    let _ = ui.upgrade_in_event_loop(move |u| u.set_tts_progress(value));
+}
+
+fn last_log_percent(path: &Path) -> Option<i32> {
+    let data = std::fs::read(path).ok()?;
+    let from = data.len().saturating_sub(8192);
+    for i in (from..data.len()).rev() {
+        if data[i] == b'%' {
+            let mut j = i;
+            while j > from && data[j - 1].is_ascii_digit() && i - j < 3 {
+                j -= 1;
+            }
+            if j < i {
+                if let Ok(v) = std::str::from_utf8(&data[j..i])
+                    .unwrap_or("")
+                    .parse::<i32>()
+                {
+                    if (0..=100).contains(&v) {
+                        return Some(v);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn first_voice_name(dir: &Path) -> Option<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().map(|x| x == "wav").unwrap_or(false))
+        .filter_map(|e| e.path().file_stem().map(|s| s.to_string_lossy().to_string()))
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
 fn find_model_dir(models_dir: &Path, needle: &str) -> Option<String> {
     let mut names: Vec<String> = std::fs::read_dir(models_dir)
         .ok()?
@@ -3943,6 +3986,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             return;
         };
+        if let Some(ui) = ui_ttsi.upgrade() {
+            ui.set_tts_busy(true);
+            ui.set_tts_progress(0.0);
+        }
         tts_set_status(
             &ui_ttsi,
             trs(
@@ -3965,6 +4012,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     .arg(&repo)
                     .status();
                 if !cloned.map(|s| s.success()).unwrap_or(false) {
+                    tts_set_busy(&ui_install, false);
                     tts_set_status(
                         &ui_install,
                         trs(
@@ -3990,16 +4038,62 @@ fn main() -> Result<(), slint::PlatformError> {
                     "Installing: downloading Python packages and models (~8.5 GB, first time only)...",
                 ),
             );
-            let installed = Command::new("bash")
-                .arg("deploy/install.sh")
-                .current_dir(&repo)
-                .status();
-            if !installed.map(|s| s.success()).unwrap_or(false) {
+            let log_path = repo.join("install.log");
+            let log_file = std::fs::File::create(&log_path);
+            let mut cmd = Command::new("bash");
+            cmd.arg("deploy/install.sh").current_dir(&repo);
+            match &log_file {
+                Ok(f) => {
+                    if let Ok(c) = f.try_clone() {
+                        cmd.stdout(std::process::Stdio::from(c));
+                    }
+                    if let Ok(c) = f.try_clone() {
+                        cmd.stderr(std::process::Stdio::from(c));
+                    }
+                }
+                Err(_) => {
+                    cmd.stdout(std::process::Stdio::null());
+                    cmd.stderr(std::process::Stdio::null());
+                }
+            }
+            let mut child = match cmd.spawn() {
+                Ok(c) => c,
+                Err(_) => {
+                    tts_set_busy(&ui_install, false);
+                    tts_set_status(
+                        &ui_install,
+                        trs(
+                            "Не удалось запустить deploy/install.sh",
+                            "Failed to run deploy/install.sh",
+                        ),
+                    );
+                    return;
+                }
+            };
+            let mut installed_ok = false;
+            loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        installed_ok = status.success();
+                        break;
+                    }
+                    Ok(None) => {
+                        thread::sleep(Duration::from_secs(1));
+                        if let Some(p) = last_log_percent(&log_path) {
+                            tts_set_progress(&ui_install, p as f32 / 100.0);
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            if !installed_ok {
+                tts_set_busy(&ui_install, false);
+                tts_set_progress(&ui_install, 0.0);
                 tts_set_status(
                     &ui_install,
                     trs(
-                        "Ошибка установки — смотрите вывод в терминале, откуда запущено приложение",
-                        "Install failed — see the output of the terminal the app was started from",
+                        "Ошибка установки — смотрите лог tts/qwen3-tts-server/install.log",
+                        "Install failed — see tts/qwen3-tts-server/install.log",
                     ),
                 );
                 return;
@@ -4019,11 +4113,16 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             }
+            let _ = std::fs::create_dir_all(base.join("voice-references"));
+            let _ = ui_install.upgrade_in_event_loop(|u| {
+                u.set_tts_progress(1.0);
+                u.set_tts_busy(false);
+            });
             tts_set_status(
                 &ui_install,
                 trs(
-                    "Установка завершена. Теперь нажмите «Запустить сервер».",
-                    "Install finished. Now press \"Start server\".",
+                    "Установка завершена. Референсы голоса кладите в папку voice-references, затем нажмите «Запустить сервер».",
+                    "Install finished. Put voice references into the voice-references folder, then press \"Start server\".",
                 ),
             );
         });
@@ -4053,6 +4152,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             return;
         }
+        if let Some(ui) = ui_ttsl.upgrade() {
+            ui.set_tts_busy(true);
+            ui.set_tts_progress(0.0);
+        }
+        let _ = std::fs::create_dir_all(base.join("voice-references"));
         tts_set_status(
             &ui_ttsl,
             trs(
@@ -4062,8 +4166,12 @@ fn main() -> Result<(), slint::PlatformError> {
         );
         let settings_launch = app_settings_launch.clone();
         let ui_launch = ui_ttsl.clone();
+        let voices_dir = base.join("voice-references");
         thread::spawn(move || {
             let env_file = repo.join("deploy/tts.env");
+            if let Some(dir_str) = voices_dir.to_str() {
+                upsert_env_var(&env_file, "QWEN_TTS_VOICES_DIR", dir_str);
+            }
             if let Some(d) = find_model_dir(&repo.join("models"), "VoiceDesign") {
                 upsert_env_var(
                     &env_file,
@@ -4091,7 +4199,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     cmd.stdout(std::process::Stdio::null());
                 }
             }
-            if cmd.spawn().is_err() {
+            if let Err(_) = cmd.spawn() {
+                tts_set_busy(&ui_launch, false);
                 tts_set_status(
                     &ui_launch,
                     trs(
@@ -4102,8 +4211,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
             let mut ready = false;
-            for _ in 0..120 {
+            for attempt in 0..120 {
                 thread::sleep(Duration::from_secs(3));
+                tts_set_progress(&ui_launch, (attempt + 1) as f32 / 120.0);
                 if let Ok(resp) = ureq::get("http://127.0.0.1:8002/health")
                     .timeout(Duration::from_secs(2))
                     .call()
@@ -4115,6 +4225,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             if !ready {
+                tts_set_busy(&ui_launch, false);
+                tts_set_progress(&ui_launch, 0.0);
                 tts_set_status(
                     &ui_launch,
                     trs(
@@ -4124,26 +4236,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
                 return;
             }
-            let voice = std::fs::read_dir(repo.join("voices"))
-                .ok()
-                .and_then(|rd| {
-                    let mut names: Vec<String> = rd
-                        .filter_map(|e| e.ok())
-                        .filter(|e| {
-                            e.path()
-                                .extension()
-                                .map(|x| x == "wav")
-                                .unwrap_or(false)
-                        })
-                        .filter_map(|e| {
-                            e.path()
-                                .file_stem()
-                                .map(|s| s.to_string_lossy().to_string())
-                        })
-                        .collect();
-                    names.sort();
-                    names.into_iter().next()
-                });
+            let voice = first_voice_name(&voices_dir).or_else(|| first_voice_name(&repo.join("voices")));
             {
                 let mut s = settings_launch.lock().unwrap();
                 s.tts_enabled = true;
@@ -4156,6 +4249,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 save_settings(&s);
             }
             let _ = ui_launch.upgrade_in_event_loop(move |u| {
+                u.set_tts_progress(1.0);
+                u.set_tts_busy(false);
                 u.set_tts_enabled(true);
                 u.set_tts_source("local".into());
                 u.set_tts_url_text("http://127.0.0.1:8002".into());
@@ -4165,8 +4260,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 u.set_tts_status(
                     trs(
-                        "Сервер запущен и подключён. Референс голоса — voices/имя.wav + voices/имя.txt в папке tts/qwen3-tts-server, затем снова «Запустить сервер».",
-                        "Server started and connected. Voice reference: voices/name.wav + voices/name.txt in the tts/qwen3-tts-server folder, then press \"Start server\" again.",
+                        "Сервер запущен и подключён. Референс голоса — имя.wav + имя.txt в папке voice-references, затем снова «Запустить сервер».",
+                        "Server started and connected. Voice reference: name.wav + name.txt in the voice-references folder, then press \"Start server\" again.",
                     )
                     .into(),
                 );

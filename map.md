@@ -21,9 +21,11 @@ Vireon-Assistant/
 ├── prompts/
 │   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   └── main.rs              # ВЕСЬ код (~4100 строк, монолит унаследован от Vireon)
+│   └── main.rs              # ВЕСЬ код (~4550 строк, монолит унаследован от Vireon)
+├── voice-references/
+│   └── README.md            # Формат референсов голоса (имя.wav + имя.txt) и путь на ПК
 └── ui/
-    ├── app-window.slint     # ВЕСЬ UI (~3900 строк): AppWindow, темы, чат, настройки
+    ├── app-window.slint     # ВЕСЬ UI (~3590 строк): AppWindow, темы, чат, настройки
     └── images/              # Картинки UI (логотипы, иконки) — скопированы из Vireon
 ```
 
@@ -36,21 +38,22 @@ Vireon-Assistant/
 | 100–480 | HTTP-слой: `normalize_endpoint`, `chat_request_body`, `request_chat`, `request_chat_stream` (SSE), `fetch_models`, `request_transcription` |
 | 480–745 | Markdown-рендер: `parse_markdown`, `push_text_blocks`, `highlight_code` |
 | 745–880 | Системные диалоги файлов (zenity/kdialog): `pick_open_file` и др. |
-| 880–1160 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
+| 1470–1670 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
 | 1160–1230 | `voice_state()`, `VoiceRec`, `normalize_audio_endpoint` |
-| 1230–1440 | Готовые фразы и TTS: `play_audio_file` (mpv/ffplay/sox/paplay), `phrase_intent` (приветствие/действие), `tts_endpoint`, `tts_speak` (POST /v1/audio/speech → temp mp3 → play), `maybe_play_phrase` (озвучка фразы по интенту), `phrases_prompt` (инъекция фраз в системный промпт) |
+| 880–1160 | Хелперы TTS-установки: `tts_install_dir`, `tts_set_status`, `tts_set_busy`, `tts_set_progress`, `last_log_percent` (парсинг «NN%» из install.log), `find_model_dir`, `upsert_env_var`, `first_voice_name`, `tts_speak` (POST /v1/audio/speech → temp wav/mp3 → play) |
+| 1160–1470 | Готовые фразы: `play_audio_file` (mpv/ffplay/sox/paplay), `phrase_intent` (приветствие/действие), `maybe_play_phrase` (озвучка фразы по интенту), `phrases_prompt` (инъекция фраз в системный промпт) |
 | 1440–1530 | Вложения: `collect_attachments`, `refresh_attachments` |
-| 1530–1620 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
+| 1670–1830 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
 | 1430–1540 | `load_chat_into_ui`, `is_local_url`, `trs`/`trf` (локализация) |
-| 1550–1900 | Настройки: `AppSettings` (фразы-тексты + TTS-поля), `save_settings`, `load_settings`, `refresh_phrases_ui`, `refresh_tts_ui`, кэш ответов |
+| 1870–2520 | Настройки: `AppSettings` (фразы-тексты + TTS-поля), `save_settings`, `load_settings`, `refresh_phrases_ui`, `refresh_tts_ui`, кэш ответов |
 | 1900–2400 | Темы: `Palette`, 4 палитры, `apply_theme`; `system_prompt_for`, `merge_system_prompts` |
-| ~2624 | **`static APP_UI/APP_SETTINGS`** (OnceLock для трея/хоткея; модели берутся из `ui.get_connected_models()`) |
+| ~2695 | **`static APP_UI/APP_SETTINGS`** (OnceLock для трея/хоткея; модели берутся из `ui.get_connected_models()`) |
 | ~2628 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1) |
-| ~2780 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
-| ~2803 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
-| ~2490 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
-| ~2545 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
-| ~2565 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков, close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
+| ~2850 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
+| ~2875 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
+| ~2890 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
+| ~2941 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
+| ~2964 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков (в т.ч. `on_tts_install` ~3937 / `on_tts_launch` ~4090 с ползунком прогресса), close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
 | конец | `mod tests` — 7 юнит-тестов (chat_request_body, cache_key, parse_markdown, settings_roundtrip, model_cfg, is_local_url, highlight_code) |
 
 ## Структура ui/app-window.slint
@@ -60,10 +63,16 @@ Vireon-Assistant/
 | `import` + `Theme` | Палитры, `export global Theme` (4 темы) |
 | `export global L10n` | Локализация RU/EN (`tr()`) |
 | Компоненты | ModelChip, PromptCard, ModeCard (1 шт.), MsgBlock, ChatBubble, NavItem, FieldInput, RadioOption, ToggleSwitch и пр. (TabButton/SidebarItem удалены) |
-| `AppWindow` (~строка 2800, title: "Vireon Assistant") | Компактное окно (preferred 660×660, min 520×520, квадратная форма). Один диалог без списка чатов. Свойства: current-tab, selected-model, settings-open, chat-history, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-*… |
+| `AppWindow` (~строка 3210, title: "Vireon Assistant") | Компактное окно (preferred 720×640, min 560×520, вытянутое по горизонтали). Один диалог без списка чатов. Свойства: current-tab, selected-model, settings-open, chat-history, voice-recording, draft-text, attachments, phrases-*, ack-text, tts-* (вкл. tts-progress/tts-busy)… |
 | Колбэки | send-message, toggle-voice, refresh-models, add/remove/edit-model, theme/lang/opts-changed, phrases-changed, greet-count-changed, greeting-changed, ack-changed, tts-changed и др. (new-chat/sidebar-click/delete-chat удалены) |
 | Страница «Готовые фразы» | Toggle включения, кол-во приветствий (1–5), 5 текстовых слотов приветствий (FieldInput), фраза «Включаю» (FieldInput); фразы сохраняются в settings.json и подставляются в системный промпт |
-| Страница «Озвучка (TTS)» | Toggle включения, источник: Локально / API (ключ), URL сервера (/v1/audio/speech), API-ключ, модель озвучки, голос, кнопка «Сохранить» |
+| Страница «Озвучка (TTS)» | Toggle включения, источник: Локально / API (ключ), URL сервера (/v1/audio/speech), API-ключ, модель озвучки, голос, кнопки «Установить Qwen-TTS» / «Запустить сервер», ползунок прогресса (tts-progress/tts-busy), кнопка «Сохранить» |
+
+## Папка voice-references/
+
+Справочная папка в репозитории с README: описывает формат референсов голоса (`имя.wav` +
+`имя.txt`) и реальный путь на машине пользователя
+`~/.local/share/vireon-assistant/tts/voice-references/`.
 
 ## Данные во время выполнения
 

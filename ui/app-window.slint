@@ -1576,6 +1576,8 @@ component SettingsView inherits Rectangle {
     in-out property <string> tts-model-text;
     in-out property <string> tts-voice-text;
     in-out property <string> tts-status;
+    in-out property <float> tts-progress;
+    in-out property <bool> tts-busy;
     callback add-model(string /* name */, string /* id */, string /* url */, string /* key */, string /* power */);
     callback voice-changed(string /* model */);
     callback refresh-models(string /* url */, string /* key */);
@@ -2159,6 +2161,21 @@ component SettingsView inherits Rectangle {
                     }
                 }
 
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.chip-bg;
+                    visible: root.tts-busy || root.tts-progress > 0;
+
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * min(max(root.tts-progress, 0), 1);
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: @linear-gradient(90deg, Theme.copper 0%, Theme.copper-light 100%);
+                    }
+                }
+
                 Text {
                     text: root.tts-status;
                     font-size: 11px;
@@ -2168,7 +2185,7 @@ component SettingsView inherits Rectangle {
                 }
 
                 Text {
-                    text: L10n.tr("«Установить Qwen-TTS» — один раз скачает сервер и модели (~8.5 ГБ) в ~/.local/share/vireon-assistant/tts/ и включит русский язык. Уже скачанные модели можно просто положить в папку tts/qwen3-tts-server/models/ — скачивание пропустится. «Запустить сервер» — стартует его и сам заполнит поля выше. Референс голоса: файлы voices/имя.wav + voices/имя.txt в папке tts/qwen3-tts-server.");
+                    text: L10n.tr("«Установить Qwen-TTS» — один раз скачает сервер и модели (~8.5 ГБ) в ~/.local/share/vireon-assistant/tts/ и включит русский язык. Уже скачанные модели можно просто положить в папку tts/qwen3-tts-server/models/ — скачивание пропустится. «Запустить сервер» — стартует его и сам заполнит поля выше. Референс голоса (клонирование): файлы имя.wav + имя.txt (дословная расшифровка) положите в ~/.local/share/vireon-assistant/tts/voice-references/ — имя файла = имя голоса.");
                     font-size: 11px;
                     color: Theme.text-dim;
                     wrap: word-wrap;
@@ -3201,9 +3218,9 @@ component SettingsView inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "Vireon Assistant";
-    preferred-width: 660px;
-    preferred-height: 660px;
-    min-width: 520px;
+    preferred-width: 720px;
+    preferred-height: 640px;
+    min-width: 560px;
     min-height: 520px;
     background: @linear-gradient(165deg, Theme.bg-grad-1 0%, Theme.bg-grad-2 55%, Theme.bg-grad-3 100%);
 
@@ -3250,6 +3267,8 @@ export component AppWindow inherits Window {
     in-out property <string> tts-model-text: "";
     in-out property <string> tts-voice-text: "";
     in-out property <string> tts-status: "";
+    in-out property <float> tts-progress: 0;
+    in-out property <bool> tts-busy: false;
     in-out property <string> draft-text: "";
     in-out property <[AttachInfo]> attachments;
 
@@ -3526,6 +3545,8 @@ export component AppWindow inherits Window {
                 tts-voice-text <=> root.tts-voice-text;
                 tts-changed => { root.tts-changed(); }
                 tts-status <=> root.tts-status;
+                tts-progress <=> root.tts-progress;
+                tts-busy <=> root.tts-busy;
                 tts-install => { root.tts-install(); }
                 tts-launch => { root.tts-launch(); }
                 close => { root.settings-open = false; }
