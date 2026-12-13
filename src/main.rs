@@ -992,17 +992,32 @@ fn tts_set_progress(ui: &slint::Weak<AppWindow>, value: f32) {
 fn last_log_percent(path: &Path) -> Option<i32> {
     let data = std::fs::read(path).ok()?;
     let from = data.len().saturating_sub(8192);
-    for i in (from..data.len()).rev() {
-        if data[i] == b'%' {
+    let text = String::from_utf8_lossy(&data[from..]).replace('\r', "\n");
+    for line in text.lines().rev() {
+        if line.contains("Fetching") && line.contains("files:") {
+            if let Some(v) = parse_percent_in(line) {
+                return Some(v);
+            }
+        }
+    }
+    for line in text.lines().rev() {
+        if let Some(v) = parse_percent_in(line) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn parse_percent_in(line: &str) -> Option<i32> {
+    let bytes = line.as_bytes();
+    for i in (0..bytes.len()).rev() {
+        if bytes[i] == b'%' {
             let mut j = i;
-            while j > from && data[j - 1].is_ascii_digit() && i - j < 3 {
+            while j > 0 && bytes[j - 1].is_ascii_digit() && i - j < 3 {
                 j -= 1;
             }
             if j < i {
-                if let Ok(v) = std::str::from_utf8(&data[j..i])
-                    .unwrap_or("")
-                    .parse::<i32>()
-                {
+                if let Ok(v) = line[j..i].parse::<i32>() {
                     if (0..=100).contains(&v) {
                         return Some(v);
                     }
