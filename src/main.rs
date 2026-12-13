@@ -4559,6 +4559,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 "PYTORCH_CUDA_ALLOC_CONF",
                 "expandable_segments:True",
             );
+            upsert_env_var(&env_file, "QWEN_TTS_COMPILE", "none");
+            upsert_env_var(&env_file, "QWEN_TTS_MAX_SEQ_LEN", "1024");
             if let Some(dir_str) = voices_dir.to_str() {
                 upsert_env_var(&env_file, "QWEN_TTS_VOICES_DIR", dir_str);
             }

@@ -196,11 +196,14 @@ Vireon-Assistant — настольный **ассистент по типу Д�
   внутренний бар отдельного файла (`model.safetensors: 42%`) не сбивал ползунок: полоса показывает
   прогресс по ЧИСЛУ ФАЙЛОВ (11/13 = 85%, 12/13 = 92%), поэтому во время докачки одного весового
   файла (минуты) она стоит на месте — это норма.
-- **CUDA OOM при старте сервера**: на 4060 Ti 8 ГБ места впритык (сервер грузит Design+Clone модели).
-  При падении «torch.OutOfMemoryError … reserved but unallocated» в статус попадает хвост
-  tts-server.log. Лечение: `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` — прописывается
-  автоматически в deploy/tts.env при каждом «Запустить сервер»; также освободить VRAM (браузер
-  с аппаратным ускорением, игры) — проверить `nvidia-smi`.
+- **CUDA OOM при старте сервера**: сервер по умолчанию держит ОБЕ модели в VRAM (~9.8 ГБ по замерам
+  автора на 5090) + torch.compile-графы + статический KV-кэш — на 4060 Ti 8 ГБ не влезает (ComfyUI
+  при этом летает, т.к. грузит одну модель за раз с offload). При падении «torch.OutOfMemoryError …
+  reserved but unallocated» в статус попадает хвост tts-server.log. Автопрописывается в deploy/tts.env
+  при каждом «Запустить сервер»: `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`,
+  `QWEN_TTS_COMPILE=none` (не строит compile-графы — минус сотни МБ VRAM, чуть медленнее),
+  `QWEN_TTS_MAX_SEQ_LEN=1024` (вдвое меньше KV-кэша; для ответов в 1–3 предложения хватает с запасом).
+  Также: закрывать ComfyUI/браузер/игры перед запуском TTS-сервера (`nvidia-smi`).
 - **Зависшие HF-локи**: `tts_repair_models` перед чинкой рекурсивно удаляет все `*.lock` в
   `models/*/.cache/` и `models/.cache/` (симптом: «Still waiting to acquire lock on .gitignore.lock»
   после убитого процесса загрузки). Установка при этом безопасна: если другой процесс загрузки реально
