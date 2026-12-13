@@ -174,7 +174,11 @@ Vireon-Assistant — настольный **ассистент по типу Д�
   config.json + model.safetensors/pytorch_model.bin/*.safetensors) и УДАЛЯЕТ неполные
   (обрыв загрузки), чтобы install.sh докачал модель заново — иначе сервер падает с
   «OSError: Error no file named model.safetensors». `find_model_dir` (override путей в
-  tts.env) тоже учитывает только полные модели.
+  tts.env) тоже учитывает только полные модели. Логика вынесена в хелперы
+  `tts_repair_models` (удаление неполных) и `run_install_sh` (spawn + поллинг процентов
+  из install.log) и используется ОБА вызова: «Установить Qwen-TTS» и «Запустить
+  сервер» — при запуске сервера приложение само чинит/докачивает недостающие модели
+  перед стартом, отдельная кнопка не нужна.
   Запуск стартует `deploy/run-tts.sh` в фоне (лог `tts-server.log`), ждёт `/health` (до 6 мин),
   при drop-in моделях с нестандартными именами прописывает `QWEN_TTS_DESIGN_MODEL` /
   `QWEN_TTS_CLONE_MODEL` в tts.env (хелперы `find_model_dir`/`upsert_env_var`), затем

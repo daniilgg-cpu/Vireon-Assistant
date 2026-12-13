@@ -1010,6 +1010,95 @@ fn last_log_percent(path: &Path) -> Option<i32> {
     None
 }
 
+fn tts_repair_models(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
+    let models_dir = repo.join("models");
+    let mut repaired = false;
+    if let Ok(rd) = std::fs::read_dir(&models_dir) {
+        for e in rd.filter_map(|e| e.ok()) {
+            let p = e.path();
+            if p.is_dir() && p.join("config.json").exists() && !model_dir_complete(&p) {
+                let name = e.file_name().to_string_lossy().to_string();
+                tts_set_status(
+                    ui,
+                    trf(
+                        "Найдена неполная модель {} — перекачиваю...",
+                        "Found incomplete model {} — re-downloading...",
+                        &[&name],
+                    ),
+                );
+                let _ = std::fs::remove_dir_all(&p);
+                repaired = true;
+            }
+        }
+    }
+    repaired
+}
+
+fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
+    let log_path = repo.join("install.log");
+    let log_file = std::fs::File::create(&log_path);
+    let mut cmd = Command::new("bash");
+    cmd.arg("deploy/install.sh").current_dir(repo);
+    match &log_file {
+        Ok(f) => {
+            if let Ok(c) = f.try_clone() {
+                cmd.stdout(std::process::Stdio::from(c));
+            }
+            if let Ok(c) = f.try_clone() {
+                cmd.stderr(std::process::Stdio::from(c));
+            }
+        }
+        Err(_) => {
+            cmd.stdout(std::process::Stdio::null());
+            cmd.stderr(std::process::Stdio::null());
+        }
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(_) => {
+            tts_set_busy(ui, false);
+            tts_set_status(
+                ui,
+                trs(
+                    "Не удалось запустить deploy/install.sh",
+                    "Failed to run deploy/install.sh",
+                ),
+            );
+            return false;
+        }
+    };
+    let mut installed_ok = false;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                installed_ok = status.success();
+                break;
+            }
+            Ok(None) => {
+                thread::sleep(Duration::from_secs(1));
+                if let Some(p) = last_log_percent(&log_path) {
+                    tts_set_progress(ui, p as f32 / 100.0);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    if installed_ok {
+        tts_set_progress(ui, 1.0);
+    } else {
+        tts_set_busy(ui, false);
+        tts_set_progress(ui, 0.0);
+        tts_set_status(
+            ui,
+            trs(
+                "Ошибка установки — смотрите лог tts/qwen3-tts-server/install.log",
+                "Install failed — see tts/qwen3-tts-server/install.log",
+            ),
+        );
+    }
+    installed_ok
+}
+
 fn log_tail(path: &Path, max_chars: usize) -> String {
     let data = std::fs::read(path).unwrap_or_default();
     let text = String::from_utf8_lossy(&data);
@@ -4304,29 +4393,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ),
                 );
             }
-            let models_dir = repo.join("models");
-            if models_dir.exists() {
-                if let Ok(rd) = std::fs::read_dir(&models_dir) {
-                    for e in rd.filter_map(|e| e.ok()) {
-                        let p = e.path();
-                        if p.is_dir()
-                            && p.join("config.json").exists()
-                            && !model_dir_complete(&p)
-                        {
-                            let name = e.file_name().to_string_lossy().to_string();
-                            tts_set_status(
-                                &ui_install,
-                                trf(
-                                    "Найдена неполная модель {} — перекачиваю...",
-                                    "Found incomplete model {} — re-downloading...",
-                                    &[&name],
-                                ),
-                            );
-                            let _ = std::fs::remove_dir_all(&p);
-                        }
-                    }
-                }
-            }
+            let _ = tts_repair_models(&repo, &ui_install);
             tts_set_status(
                 &ui_install,
                 trs(
@@ -4334,64 +4401,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     "Installing: downloading Python packages and models (~8.5 GB, first time only)...",
                 ),
             );
-            let log_path = repo.join("install.log");
-            let log_file = std::fs::File::create(&log_path);
-            let mut cmd = Command::new("bash");
-            cmd.arg("deploy/install.sh").current_dir(&repo);
-            match &log_file {
-                Ok(f) => {
-                    if let Ok(c) = f.try_clone() {
-                        cmd.stdout(std::process::Stdio::from(c));
-                    }
-                    if let Ok(c) = f.try_clone() {
-                        cmd.stderr(std::process::Stdio::from(c));
-                    }
-                }
-                Err(_) => {
-                    cmd.stdout(std::process::Stdio::null());
-                    cmd.stderr(std::process::Stdio::null());
-                }
-            }
-            let mut child = match cmd.spawn() {
-                Ok(c) => c,
-                Err(_) => {
-                    tts_set_busy(&ui_install, false);
-                    tts_set_status(
-                        &ui_install,
-                        trs(
-                            "Не удалось запустить deploy/install.sh",
-                            "Failed to run deploy/install.sh",
-                        ),
-                    );
-                    return;
-                }
-            };
-            let mut installed_ok = false;
-            loop {
-                match child.try_wait() {
-                    Ok(Some(status)) => {
-                        installed_ok = status.success();
-                        break;
-                    }
-                    Ok(None) => {
-                        thread::sleep(Duration::from_secs(1));
-                        if let Some(p) = last_log_percent(&log_path) {
-                            tts_set_progress(&ui_install, p as f32 / 100.0);
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-            if !installed_ok {
-                tts_set_busy(&ui_install, false);
-                tts_set_progress(&ui_install, 0.0);
-                tts_set_status(
-                    &ui_install,
-                    trs(
-                        "Ошибка установки — смотрите лог tts/qwen3-tts-server/install.log",
-                        "Install failed — see tts/qwen3-tts-server/install.log",
-                    ),
-                );
+            if !run_install_sh(&repo, &ui_install) {
                 return;
             }
             let env_file = repo.join("deploy/tts.env");
@@ -4483,6 +4493,35 @@ fn main() -> Result<(), slint::PlatformError> {
                     "QWEN_TTS_CLONE_MODEL",
                     &format!("models/{d}"),
                 );
+            }
+            let _ = tts_repair_models(&repo, &ui_launch);
+            if find_model_dir(&repo.join("models"), "VoiceDesign").is_none()
+                || find_model_dir(&repo.join("models"), "Base").is_none()
+            {
+                tts_set_status(
+                    &ui_launch,
+                    trs(
+                        "Модели не докачаны — запускаю установку (только недостающее)...",
+                        "Models are incomplete — running installation (only what is missing)...",
+                    ),
+                );
+                if !run_install_sh(&repo, &ui_launch) {
+                    return;
+                }
+                if let Some(d) = find_model_dir(&repo.join("models"), "VoiceDesign") {
+                    upsert_env_var(
+                        &env_file,
+                        "QWEN_TTS_DESIGN_MODEL",
+                        &format!("models/{d}"),
+                    );
+                }
+                if let Some(d) = find_model_dir(&repo.join("models"), "Base") {
+                    upsert_env_var(
+                        &env_file,
+                        "QWEN_TTS_CLONE_MODEL",
+                        &format!("models/{d}"),
+                    );
+                }
             }
             let log_path = repo.join("tts-server.log");
             let log = std::fs::File::create(&log_path);
