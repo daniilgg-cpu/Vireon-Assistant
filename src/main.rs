@@ -173,7 +173,17 @@ fn request_chat(
     }
     let resp = req
         .send_json(chat_request_body(cfg, messages, false, images))
-        .map_err(request_error)?;
+        .map(|resp| {
+            diag_log(&format!(
+                "сервер ответил HTTP {} (stream=false)",
+                resp.status()
+            ));
+            resp
+        })
+        .map_err(|e| {
+            diag_log(&format!("HTTP-ошибка запроса: {e}"));
+            request_error(e)
+        })?;
     let v: serde_json::Value = resp.into_json().map_err(|e| e.to_string())?;
     let answer = v["choices"][0]["message"]["content"]
         .as_str()
@@ -201,7 +211,17 @@ fn post_chat(
         req = req.set("Authorization", &format!("Bearer {}", cfg.key));
     }
     req.send_json(chat_request_body(cfg, messages, stream, images))
-        .map_err(request_error)
+        .map(|resp| {
+            diag_log(&format!(
+                "сервер ответил HTTP {} (stream={stream})",
+                resp.status()
+            ));
+            resp
+        })
+        .map_err(|e| {
+            diag_log(&format!("HTTP-ошибка запроса: {e}"));
+            request_error(e)
+        })
 }
 
 fn read_sse_lines(
@@ -358,6 +378,26 @@ fn request_chat_stream_keys(
 thread_local! {
     static KEY_TOAST_TIMER: std::cell::RefCell<Option<slint::Timer>> =
         std::cell::RefCell::new(None);
+}
+
+fn diag_log(msg: &str) {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    eprintln!("[vireon {stamp}] {msg}");
+    if let Some(home) = std::env::var_os("HOME") {
+        let path = PathBuf::from(home)
+            .join(".local/share/vireon-assistant/diag.log");
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(f, "[{stamp}] {msg}");
+        }
+    }
 }
 
 thread_local! {
@@ -4438,10 +4478,12 @@ fn main() -> Result<(), slint::PlatformError> {
         save_sessions(&sessions_send.lock().unwrap(), send_idx);
         ui.set_generating(true);
         ui.set_status(trf("Отправка запроса к {}...", "Sending request to {}...", &[&cfg.name]).into());
-        eprintln!(
-            "[vireon] отправка: модель «{}», url={}, стриминг={} (запрос в фоне)",
-            cfg.name, cfg.url, settings_send.lock().unwrap().gen_streaming
-        );
+        diag_log(&format!(
+            "отправка: модель «{}», url={}, стриминг={}",
+            cfg.name,
+            cfg.url,
+            settings_send.lock().unwrap().gen_streaming
+        ));
         start_gen_status_timer(ui_weak.clone());
         let snapshot = sessions_send.lock().unwrap()[send_idx].messages.clone();
         let sys_prompt = merge_system_prompts(&[
@@ -4467,7 +4509,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let settings_keys = settings_send.clone();
         let settings_answer = settings_send.clone();
         thread::spawn(move || {
-            eprintln!("[vireon] запрос к LLM запущен...");
+            diag_log("запрос к LLM запущен");
             let model_name = cfg.name.clone();
             let mut on_switch = |idx: usize, key: String| {
                 persist_active_key(&ui_weak_keys, &settings_keys, &model_name, idx, &key);
@@ -4507,8 +4549,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 *stop.lock().unwrap() = true;
             }
             match &result {
-                Ok(a) => eprintln!("[vireon] ответ получен ({} символов)", a.chars().count()),
-                Err(e) => eprintln!("[vireon] ошибка запроса: {e}"),
+                Ok(a) => diag_log(&format!("ответ получен ({} символов)", a.chars().count())),
+                Err(e) => diag_log(&format!("ошибка запроса: {e}")),
             }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_weak2.upgrade() {
