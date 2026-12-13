@@ -141,6 +141,12 @@ export global L10n {
         if (s == "Общий промпт по умолчанию") { return "Default system prompt"; }
         if (s == "Свой промпт для модели") { return "Model-specific prompt"; }
         if (s == "Сохранить") { return "Save"; }
+        if (s == "Проверить") { return "Test"; }
+        if (s == "Тест озвучки: отправляю «Все работает!»…") { return "TTS test: sending…"; }
+        if (s == "✓ Тест пройден — озвучка работает") { return "✓ TTS test passed — voice works"; }
+        if (s == "✗ Тест не удался — проверьте режим, адрес и что сервер/ComfyUI запущен (ноды AILab QwenTTS установлены)") { return "✗ TTS test failed — check mode, URL, that the server/ComfyUI is running (AILab QwenTTS nodes installed)"; }
+        if (s == "Укажите адрес сервера озвучки (ComfyUI: http://127.0.0.1:8188)") { return "Set the TTS server address (ComfyUI: http://127.0.0.1:8188)"; }
+        if (s == "Например: qwen-tts, tts-1") { return "e.g. qwen-tts, tts-1"; }
         if (s == "Настройка модели") { return "Model settings"; }
         if (s == "Название") { return "Name"; }
         if (s == "Адрес URL/IP") { return "Address URL/IP"; }
@@ -1608,6 +1614,7 @@ component SettingsView inherits Rectangle {
     callback tts-changed;
     callback tts-install;
     callback tts-launch;
+    callback tts-test;
     callback close;
 
     property <bool> models-open: true;
@@ -2136,11 +2143,30 @@ component SettingsView inherits Rectangle {
 
                 FieldInput {
                     height: 30px;
-                    placeholder: root.tts-source == "comfy"
-                        ? L10n.tr("1.7B")
-                        : L10n.tr("Например: qwen-tts, tts-1");
+                    placeholder: L10n.tr("Например: qwen-tts, tts-1");
                     text <=> root.tts-model-text;
                     edited => { root.tts-changed(); }
+                    visible: root.tts-source != "comfy";
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+                    visible: root.tts-source == "comfy";
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: "0.6B";
+                        active: root.tts-model-text == "0.6B";
+                        pick => { root.tts-model-text = "0.6B"; root.tts-changed(); }
+                    }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: "1.7B";
+                        active: root.tts-model-text != "0.6B";
+                        pick => { root.tts-model-text = "1.7B"; root.tts-changed(); }
+                    }
                 }
 
                 Text {
@@ -2160,11 +2186,23 @@ component SettingsView inherits Rectangle {
                     edited => { root.tts-changed(); }
                 }
 
-                CopperButton {
-                    width: 120px;
+                HorizontalLayout {
                     height: 30px;
-                    label: L10n.tr("Сохранить");
-                    clicked => { root.tts-changed(); }
+                    spacing: 10px;
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Сохранить");
+                        clicked => { root.tts-changed(); }
+                    }
+
+                    CopperButton {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        label: L10n.tr("Проверить");
+                        clicked => { root.tts-test(); }
+                    }
                 }
 
                 HorizontalLayout {
@@ -3329,6 +3367,7 @@ export component AppWindow inherits Window {
     callback tts-changed;
     callback tts-install;
     callback tts-launch;
+    callback tts-test;
 
 
     out property <length> chat-view-height: wv.chat-view-height;
@@ -3576,6 +3615,7 @@ export component AppWindow inherits Window {
                 tts-busy <=> root.tts-busy;
                 tts-install => { root.tts-install(); }
                 tts-launch => { root.tts-launch(); }
+                tts-test => { root.tts-test(); }
                 close => { root.settings-open = false; }
             }
         }

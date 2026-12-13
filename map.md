@@ -21,11 +21,11 @@ Vireon-Assistant/
 ├── prompts/
 │   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   └── main.rs              # ВЕСЬ код (~5210 строк, монолит унаследован от Vireon)
+│   └── main.rs              # ВЕСЬ код (~5296 строк, монолит унаследован от Vireon)
 ├── voice-references/
 │   └── README.md            # Формат референсов голоса (имя.wav + имя.txt) и путь на ПК
 └── ui/
-    ├── app-window.slint     # ВЕСЬ UI (~3615 строк): AppWindow, темы, чат, настройки
+    ├── app-window.slint     # ВЕСЬ UI (~3655 строк): AppWindow, темы, чат, настройки
     └── images/              # Картинки UI (логотипы, иконки) — скопированы из Vireon
 ```
 
@@ -41,7 +41,8 @@ Vireon-Assistant/
 | 1660–1930 | Аудио: `start_voice_recording` (cpal), `mono_resample`, `write_wav`, `ensure_whisper_model`, `transcribe_local` |
 | 1160–1230 | `voice_state()`, `VoiceRec`, `normalize_audio_endpoint` |
 | 880–1030 | Хелперы TTS-установки: `tts_install_dir` (учитывает `VIREON_TTS_DIR`), `tts_set_status`, `tts_set_busy`, `tts_set_progress`, `last_log_percent` (парсинг «NN%» из install.log), `remove_hf_locks` (очистка зависших HF-локов), `disk_free_bytes` (через `df`), `find_model_dir`, `upsert_env_var`, `first_voice_name` |
-| 1115–1400 | Система озвучки: `phrase_cache_dir`, `fnv1a_str`, `strip_code_blocks`, `split_sentences`, `sentence_end_byte`, `tts_synthesize` (POST /v1/audio/speech → temp wav/mp3), `play_audio_file_blocking`, очередь `TTS_SENDER` + `tts_enqueue` + `tts_worker` (последовательное воспроизведение), `tts_stream_begin` (озвучка завершённых предложений пока LLM генерирует), `tts_warm_up` (прогрев сервера), `phrase_intent`, `maybe_play_phrase` |
+| 1333–1650 | Система озвучки: `split_sentences`, `sentence_end_byte`, адаптер ComfyUI (`comfy_base`, `comfy_reference_files`, `comfy_upload_reference` — multipart `/upload/image` с кэшем COMFY_UPLOADS, `comfy_synthesize` — графы клона по референсу и через `*.pt` голос, очередь `/prompt` → опрос `/history` → `GET /view`), `tts_synthesize` (диспетчер: comfy / POST /v1/audio/speech), `play_audio_file_blocking` |
+| 1663–1810 | Очередь TTS: `TTS_SENDER` + `tts_enqueue` + `tts_worker` (последовательное воспроизведение, кэш фраз), `tts_stream_begin` (озвучка завершённых предложений пока LLM генерирует), `tts_warm_up` (прогрев сервера), `phrase_intent`, `maybe_play_phrase` |
 | 1310–1600 | `phrases_prompt` (инъекция фраз в системный промпт), `request_transcription` |
 | 1440–1530 | Вложения: `collect_attachments`, `refresh_attachments` |
 | 1935–2080 | `ChatSession`, `save_sessions`, `load_sessions` (JSON-хранилище чатов) |
@@ -49,12 +50,12 @@ Vireon-Assistant/
 | 2130–2790 | Настройки: `AppSettings` (фразы-тексты + TTS-поля), `save_settings`, `load_settings`, `refresh_phrases_ui`, `refresh_tts_ui`, кэш ответов |
 | 1900–2400 | Темы: `Palette`, 4 палитры, `apply_theme`; `system_prompt_for`, `merge_system_prompts` |
 | ~2882 | **`static APP_UI/APP_SETTINGS`** (OnceLock для трея/хоткея; модели берутся из `ui.get_connected_models()`) |
-| ~2628 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1) |
+| ~3352 | `toggle_voice_recording` — единая точка старта/стопа записи (из UI, трея и F1); после распознавания пустой черновик → автосообщение `ui.invoke_send_message`, непустой → текст дописывается в поле ввода |
 | ~2850 | `ui_toggle_voice`, `ui_show_window` — вызовы UI из чужих потоков через `invoke_from_event_loop` |
 | ~2875 | `tray_icon_pixmap` — 32×32 ARGB-иконка (медный круг) |
 | ~2890 | `AssistantTray` — реализация `ksni::Tray` (меню: показать окно / запись голоса / выход) |
 | ~2941 | `spawn_tray` (ksni::TrayService), `spawn_f1_hotkey` (global-hotkey, поток-поллинг) |
-| ~3379 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков (в т.ч. `on_tts_install` ~4176 / `on_tts_launch` ~4329 с ползунком прогресса и прогревом сервера), close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
+| ~3631 | **`fn main()`** — запуск UI, восстановление чатов, регистрация всех колбэков (в т.ч. `on_send_message` ~4346, `on_tts_changed` ~4640, `on_tts_test` ~4661 — тестовая озвучка «Все работает!», `on_tts_install` ~4724 / `on_tts_launch` ~4822 с ползунком прогресса и прогревом сервера), close-to-tray, `spawn_tray()`, `spawn_f1_hotkey()` |
 | конец | `mod tests` — 7 юнит-тестов (chat_request_body, cache_key, parse_markdown, settings_roundtrip, model_cfg, is_local_url, highlight_code) |
 
 ## Структура ui/app-window.slint

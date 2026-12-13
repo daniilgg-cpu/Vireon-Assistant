@@ -1535,13 +1535,18 @@ fn comfy_synthesize(text: &str, settings: &AppSettings) -> Option<PathBuf> {
             Ok(v) => v,
             Err(_) => continue,
         };
-        let entry = hist.get(&prompt_id)?;
+        let Some(entry) = hist.get(&prompt_id) else {
+            continue;
+        };
         let done = entry
             .pointer("/status/completed")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         if !done {
             continue;
+        }
+        if entry.pointer("/status/status_str").and_then(|v| v.as_str()) == Some("error") {
+            return None;
         }
         let audio = entry
             .pointer("/outputs/3/audio")?
@@ -3451,27 +3456,40 @@ fn toggle_voice_recording(
                         ui.set_voice_recording(false);
                         match recognized {
                             Ok(text) => {
-                                let mut draft = ui.get_draft_text().to_string();
-                                if !draft.is_empty() {
-                                    draft.push_str("\n\n");
-                                }
-                                draft.push_str(&text);
-                                ui.set_draft_text(draft.into());
-                                ui.set_status(
-                                    if timed_out {
+                                if text.trim().is_empty() {
+                                    ui.set_status(
                                         trs(
-                                            "Голос распознан (лимит 2 мин) — текст в поле ввода",
-                                            "Voice recognized (2 min limit) — text is in the input",
+                                            "Речь не распознана — попробуйте ещё раз",
+                                            "No speech recognized — try again",
                                         )
-                                        .into()
+                                        .into(),
+                                    );
+                                } else {
+                                    let draft = ui.get_draft_text().to_string();
+                                    if draft.trim().is_empty() {
+                                        ui.set_draft_text("".into());
+                                        ui.set_status(
+                                            trs(
+                                                "Голос распознан — отправляю…",
+                                                "Voice recognized — sending…",
+                                            )
+                                            .into(),
+                                        );
+                                        ui.invoke_send_message(text.into());
                                     } else {
-                                        trs(
-                                            "Голос распознан — текст в поле ввода",
-                                            "Voice recognized — text is in the input",
-                                        )
-                                        .into()
-                                    },
-                                );
+                                        let mut draft = draft;
+                                        draft.push_str("\n\n");
+                                        draft.push_str(&text);
+                                        ui.set_draft_text(draft.into());
+                                        ui.set_status(
+                                            trs(
+                                                "Голос распознан — текст добавлен в поле ввода",
+                                                "Voice recognized — text appended to the input",
+                                            )
+                                            .into(),
+                                        );
+                                    }
+                                }
                             }
                             Err(e) => {
                                 ui.set_status(
@@ -4636,6 +4654,70 @@ fn main() -> Result<(), slint::PlatformError> {
         s.tts_model = ui.get_tts_model_text().trim().to_string();
         s.tts_voice = ui.get_tts_voice_text().trim().to_string();
         save_settings(&s);
+    });
+
+    let ui_ttst = ui.as_weak();
+    let settings_ttst = app_settings.clone();
+    ui.on_tts_test(move || {
+        let Some(ui) = ui_ttst.upgrade() else {
+            return;
+        };
+        let mut s = settings_ttst.lock().unwrap().clone();
+        let src = ui.get_tts_source().to_string();
+        s.tts_source = match src.as_str() {
+            "api" => "api".to_string(),
+            "comfy" => "comfy".to_string(),
+            _ => "local".to_string(),
+        };
+        s.tts_url = ui.get_tts_url_text().trim().to_string();
+        s.tts_key = ui.get_tts_key_text().trim().to_string();
+        s.tts_model = ui.get_tts_model_text().trim().to_string();
+        s.tts_voice = ui.get_tts_voice_text().trim().to_string();
+        s.tts_enabled = true;
+        if s.tts_source == "comfy" && !s.tts_model.contains("0.6") {
+            s.tts_model = "1.7B".to_string();
+        }
+        if s.tts_url.trim().is_empty() {
+            ui.set_tts_status(
+                trs(
+                    "Укажите адрес сервера озвучки (ComfyUI: http://127.0.0.1:8188)",
+                    "Set the TTS server address (ComfyUI: http://127.0.0.1:8188)",
+                )
+                .into(),
+            );
+            return;
+        }
+        ui.set_tts_busy(true);
+        ui.set_tts_status(
+            trs(
+                "Тест озвучки: отправляю «Все работает!»…",
+                "TTS test: sending “Все работает!”…",
+            )
+            .into(),
+        );
+        let ui_test = ui_ttst.clone();
+        thread::spawn(move || {
+            let ok = tts_synthesize("Все работает!", &s).map(|p| {
+                play_audio_file_blocking(&p.to_string_lossy());
+                let _ = std::fs::remove_file(&p);
+            });
+            tts_set_busy(&ui_test, false);
+            tts_set_status(
+                &ui_test,
+                if ok.is_some() {
+                    trs(
+                        "✓ Тест пройден — озвучка работает",
+                        "✓ TTS test passed — voice works",
+                    )
+                } else {
+                    trs(
+                        "✗ Тест не удался — проверьте режим, адрес и что сервер/ComfyUI запущен (ноды AILab QwenTTS установлены)",
+                        "✗ TTS test failed — check mode, URL, that the server/ComfyUI is running (AILab QwenTTS nodes installed)",
+                    )
+                }
+                .into(),
+            );
+        });
     });
 
     let ui_ttsi = ui.as_weak();
