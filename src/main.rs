@@ -1368,7 +1368,226 @@ fn sentence_end_byte(text: &str) -> Option<usize> {
     end
 }
 
+static COMFY_UPLOADS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
+> = std::sync::OnceLock::new();
+
+fn comfy_base(settings: &AppSettings) -> Option<String> {
+    let base = settings.tts_url.trim().trim_end_matches('/').to_string();
+    if base.is_empty() {
+        None
+    } else {
+        Some(base)
+    }
+}
+
+fn comfy_reference_files(settings: &AppSettings) -> Option<(PathBuf, String)> {
+    let voice = if settings.tts_voice.trim().is_empty() {
+        let mut name =
+            tts_install_dir().and_then(|d| first_voice_name(&d.join("voice-references")));
+        if name.is_none() {
+            name = first_voice_name(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("voices"));
+        }
+        name?
+    } else {
+        settings.tts_voice.trim().to_string()
+    };
+    let wav_name = format!("{voice}.wav");
+    let mut dirs = Vec::new();
+    if let Some(d) = tts_install_dir() {
+        dirs.push(d.join("voice-references"));
+    }
+    dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("voices"));
+    if let Ok(cwd) = std::env::current_dir() {
+        dirs.push(cwd.join("voices"));
+    }
+    let wav = dirs
+        .iter()
+        .map(|d| d.join(&wav_name))
+        .find(|p| p.exists())?;
+    let txt = wav.with_extension("txt");
+    let text = std::fs::read_to_string(&txt).unwrap_or_default();
+    Some((wav, text.trim().to_string()))
+}
+
+fn comfy_upload_reference(base: &str, path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    let key = format!(
+        "{}|{}|{}|{:?}",
+        base,
+        path.display(),
+        meta.len(),
+        meta.modified().ok()
+    );
+    let cache =
+        COMFY_UPLOADS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some(v) = map.get(&key) {
+            return Some(v.clone());
+        }
+    }
+    let data = std::fs::read(path).ok()?;
+    let name = path.file_name()?.to_string_lossy().to_string();
+    let boundary = "VireonAssistantFormBoundary7d1a2c";
+    let mut body = Vec::with_capacity(data.len() + 256);
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&data);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let resp = ureq::post(&format!("{base}/upload/image"))
+        .set(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={boundary}"),
+        )
+        .timeout(Duration::from_secs(120))
+        .send_bytes(&body)
+        .ok()?;
+    let json: serde_json::Value = serde_json::from_reader(resp.into_reader()).ok()?;
+    let uploaded = json.get("name")?.as_str()?.to_string();
+    if let Ok(mut map) = cache.lock() {
+        map.insert(key, uploaded.clone());
+    }
+    Some(uploaded)
+}
+
+fn comfy_synthesize(text: &str, settings: &AppSettings) -> Option<PathBuf> {
+    let base = comfy_base(settings)?;
+    let model_size = if settings.tts_model.contains("0.6") {
+        "0.6B"
+    } else {
+        "1.7B"
+    };
+    let voice = settings.tts_voice.trim().to_string();
+    let prompt = if voice.ends_with(".pt") {
+        serde_json::json!({
+            "2": {"class_type": "AILab_Qwen3TTSVoiceClone", "inputs": {
+                "target_text": text,
+                "model_size": model_size,
+                "language": "Russian",
+                "voice": ["4", 0],
+                "reference_text": "",
+                "x_vector_only": false,
+                "unload_models": false,
+                "seed": -1
+            }},
+            "3": {"class_type": "SaveAudio", "inputs": {
+                "audio": ["2", 0], "filename_prefix": "vireon-tts"
+            }},
+            "4": {"class_type": "AILab_Qwen3TTSLoadVoice", "inputs": {"voice_name": voice}}
+        })
+    } else {
+        let (ref_path, ref_text) = comfy_reference_files(settings)?;
+        let uploaded = comfy_upload_reference(&base, &ref_path)?;
+        let ref_text_input: serde_json::Value = if ref_text.is_empty() {
+            serde_json::json!(["4", 0])
+        } else {
+            serde_json::json!(ref_text)
+        };
+        let mut p = serde_json::json!({
+            "1": {"class_type": "LoadAudio", "inputs": {"audio": uploaded}},
+            "2": {"class_type": "AILab_Qwen3TTSVoiceClone", "inputs": {
+                "target_text": text,
+                "model_size": model_size,
+                "language": "Russian",
+                "reference_audio": ["1", 0],
+                "reference_text": ref_text_input,
+                "x_vector_only": false,
+                "unload_models": false,
+                "seed": -1
+            }},
+            "3": {"class_type": "SaveAudio", "inputs": {
+                "audio": ["2", 0], "filename_prefix": "vireon-tts"
+            }}
+        });
+        if ref_text.is_empty() {
+            p["4"] = serde_json::json!({
+                "class_type": "AILab_Qwen3TTSWhisperSTT",
+                "inputs": {
+                    "audio": ["1", 0],
+                    "model_size": "base",
+                    "language": "ru",
+                    "unload_models": false
+                }
+            });
+        }
+        p
+    };
+    let body = serde_json::json!({"prompt": prompt, "client_id": "vireon-assistant"});
+    let resp = ureq::post(&format!("{base}/prompt"))
+        .timeout(Duration::from_secs(30))
+        .send_json(body)
+        .ok()?;
+    let json: serde_json::Value = serde_json::from_reader(resp.into_reader()).ok()?;
+    let prompt_id = json.get("prompt_id")?.as_str()?.to_string();
+    for _ in 0..300 {
+        thread::sleep(Duration::from_secs(1));
+        let Ok(resp) = ureq::get(&format!("{base}/history/{prompt_id}"))
+            .timeout(Duration::from_secs(15))
+            .call()
+        else {
+            continue;
+        };
+        let hist: serde_json::Value = match serde_json::from_reader(resp.into_reader()) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let entry = hist.get(&prompt_id)?;
+        let done = entry
+            .pointer("/status/completed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !done {
+            continue;
+        }
+        let audio = entry
+            .pointer("/outputs/3/audio")?
+            .as_array()?
+            .first()?
+            .clone();
+        let filename = audio.get("filename")?.as_str()?.to_string();
+        let subfolder = audio
+            .get("subfolder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let kind = audio
+            .get("type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("output")
+            .to_string();
+        let view_url = if subfolder.is_empty() {
+            format!("{base}/view?filename={filename}&type={kind}")
+        } else {
+            format!("{base}/view?filename={filename}&subfolder={subfolder}&type={kind}")
+        };
+        let resp = ureq::get(&view_url)
+            .timeout(Duration::from_secs(60))
+            .call()
+            .ok()?;
+        let mut bytes = Vec::new();
+        resp.into_reader().read_to_end(&mut bytes).ok()?;
+        if bytes.is_empty() {
+            return None;
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("vireon-assistant-tts-{stamp}.wav"));
+        std::fs::write(&path, &bytes).ok()?;
+        return Some(path);
+    }
+    None
+}
+
 fn tts_synthesize(text: &str, settings: &AppSettings) -> Option<PathBuf> {
+    if settings.tts_source == "comfy" {
+        return comfy_synthesize(text, settings);
+    }
     if settings.tts_url.trim().is_empty() {
         return None;
     }
@@ -4407,7 +4626,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut s = settings_tts.lock().unwrap();
         s.tts_enabled = ui.get_tts_enabled();
         let src = ui.get_tts_source().to_string();
-        s.tts_source = if src == "api" { "api".to_string() } else { "local".to_string() };
+        s.tts_source = match src.as_str() {
+            "api" => "api".to_string(),
+            "comfy" => "comfy".to_string(),
+            _ => "local".to_string(),
+        };
         s.tts_url = ui.get_tts_url_text().trim().to_string();
         s.tts_key = ui.get_tts_key_text().trim().to_string();
         s.tts_model = ui.get_tts_model_text().trim().to_string();

@@ -21,11 +21,11 @@ Vireon-Assistant/
 ├── prompts/
 │   └── assistant.md         # Системный промпт ассистента (вшивается через include_str!)
 ├── src/
-│   └── main.rs              # ВЕСЬ код (~4970 строк, монолит унаследован от Vireon)
+│   └── main.rs              # ВЕСЬ код (~5210 строк, монолит унаследован от Vireon)
 ├── voice-references/
 │   └── README.md            # Формат референсов голоса (имя.wav + имя.txt) и путь на ПК
 └── ui/
-    ├── app-window.slint     # ВЕСЬ UI (~3590 строк): AppWindow, темы, чат, настройки
+    ├── app-window.slint     # ВЕСЬ UI (~3615 строк): AppWindow, темы, чат, настройки
     └── images/              # Картинки UI (логотипы, иконки) — скопированы из Vireon
 ```
 

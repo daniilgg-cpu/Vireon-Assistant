@@ -163,6 +163,12 @@ export global L10n {
         if (s == "Озвучка включена") { return "TTS enabled"; }
         if (s == "Локально") { return "Local"; }
         if (s == "API (ключ)") { return "API (key)"; }
+        if (s == "ComfyUI") { return "ComfyUI"; }
+        if (s == "Адрес ComfyUI (порт по умолчанию 8188)") { return "ComfyUI URL (default port 8188)"; }
+        if (s == "Размер модели Qwen-TTS (0.6B / 1.7B)") { return "Qwen-TTS model size (0.6B / 1.7B)"; }
+        if (s == "1.7B") { return "1.7B"; }
+        if (s == "Голос: референс (dj) или файл .pt из Create Voice (DT.pt)") { return "Voice: reference name (dj) or a .pt file from Create Voice (DT.pt)"; }
+        if (s == "dj или DT.pt") { return "dj or DT.pt"; }
         if (s == "Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)") { return "TTS server URL (OpenAI-compatible /v1/audio/speech)"; }
         if (s == "API-ключ (только для режима API)") { return "API key (API mode only)"; }
         if (s == "Ключ (Bearer)") { return "Key (Bearer)"; }
@@ -170,7 +176,7 @@ export global L10n {
         if (s == "Например: qwen-tts, tts-1") { return "e.g. qwen-tts, tts-1"; }
         if (s == "Голос (необязательно)") { return "Voice (optional)"; }
         if (s == "Например: alloy, Eve") { return "e.g. alloy, Eve"; }
-        if (s == "Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. Ответ ассистента и готовые фразы озвучиваются автоматически.") { return "Local — keyless server (e.g. local Qwen TTS). API — remote service with a Bearer key. Assistant replies and canned phrases are spoken automatically."; }
+        if (s == "Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. ComfyUI — озвучка через ваш Comfy (ноды AILab QwenTTS, клон по референсу). Ответ ассистента и готовые фразы озвучиваются автоматически.") { return "Local — keyless server (e.g. local Qwen TTS). API — remote service with a Bearer key. ComfyUI — speech via your Comfy (AILab QwenTTS nodes, reference cloning). Assistant replies and canned phrases are spoken automatically."; }
         if (s == "Модель") { return "Model"; }
         if (s == "Видимость в чате") { return "Visible in chat"; }
         if (s == "Улучшение промптов перед отправкой модели") { return "Prompt improvement before sending to the model"; }
@@ -2079,17 +2085,28 @@ component SettingsView inherits Rectangle {
                         active: root.tts-source == "api";
                         pick => { root.tts-source = "api"; root.tts-changed(); }
                     }
+
+                    RadioOption {
+                        horizontal-stretch: 1;
+                        label: L10n.tr("ComfyUI");
+                        active: root.tts-source == "comfy";
+                        pick => { root.tts-source = "comfy"; root.tts-changed(); }
+                    }
                 }
 
                 Text {
-                    text: L10n.tr("Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)");
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Адрес ComfyUI (порт по умолчанию 8188)")
+                        : L10n.tr("Адрес сервера озвучки (OpenAI-совместимый /v1/audio/speech)");
                     font-size: 12.5px;
                     color: Theme.text;
                 }
 
                 FieldInput {
                     height: 30px;
-                    placeholder: "http://127.0.0.1:8000";
+                    placeholder: root.tts-source == "comfy"
+                        ? "http://127.0.0.1:8188"
+                        : "http://127.0.0.1:8000";
                     text <=> root.tts-url-text;
                     edited => { root.tts-changed(); }
                 }
@@ -2110,27 +2127,35 @@ component SettingsView inherits Rectangle {
                 }
 
                 Text {
-                    text: L10n.tr("Модель озвучки");
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Размер модели Qwen-TTS (0.6B / 1.7B)")
+                        : L10n.tr("Модель озвучки");
                     font-size: 12.5px;
                     color: Theme.text;
                 }
 
                 FieldInput {
                     height: 30px;
-                    placeholder: L10n.tr("Например: qwen-tts, tts-1");
+                    placeholder: root.tts-source == "comfy"
+                        ? L10n.tr("1.7B")
+                        : L10n.tr("Например: qwen-tts, tts-1");
                     text <=> root.tts-model-text;
                     edited => { root.tts-changed(); }
                 }
 
                 Text {
-                    text: L10n.tr("Голос (необязательно)");
+                    text: root.tts-source == "comfy"
+                        ? L10n.tr("Голос: референс (dj) или файл .pt из Create Voice (DT.pt)")
+                        : L10n.tr("Голос (необязательно)");
                     font-size: 12.5px;
                     color: Theme.text;
                 }
 
                 FieldInput {
                     height: 30px;
-                    placeholder: L10n.tr("Например: alloy, Eve");
+                    placeholder: root.tts-source == "comfy"
+                        ? L10n.tr("dj или DT.pt")
+                        : L10n.tr("Например: alloy, Eve");
                     text <=> root.tts-voice-text;
                     edited => { root.tts-changed(); }
                 }
@@ -2151,6 +2176,7 @@ component SettingsView inherits Rectangle {
                         height: 30px;
                         label: L10n.tr("Установить Qwen-TTS");
                         clicked => { root.tts-install(); }
+                        visible: root.tts-source != "comfy";
                     }
 
                     CopperButton {
@@ -2158,6 +2184,7 @@ component SettingsView inherits Rectangle {
                         height: 30px;
                         label: L10n.tr("Запустить сервер");
                         clicked => { root.tts-launch(); }
+                        visible: root.tts-source != "comfy";
                     }
                 }
 
@@ -2192,7 +2219,7 @@ component SettingsView inherits Rectangle {
                 }
 
                 Text {
-                    text: L10n.tr("Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. Ответ ассистента и готовые фразы озвучиваются автоматически.");
+                    text: L10n.tr("Локально — сервер без ключа (например, локальная Qwen TTS). API — удалённый сервис с Bearer-ключом. ComfyUI — озвучка через ваш Comfy (ноды AILab QwenTTS, клон по референсу). Ответ ассистента и готовые фразы озвучиваются автоматически.");
                     font-size: 11px;
                     color: Theme.text-dim;
                     wrap: word-wrap;

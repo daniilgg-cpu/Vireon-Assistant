@@ -196,6 +196,20 @@ Vireon-Assistant — настольный **ассистент по типу Д�
   внутренний бар отдельного файла (`model.safetensors: 42%`) не сбивал ползунок: полоса показывает
   прогресс по ЧИСЛУ ФАЙЛОВ (11/13 = 85%, 12/13 = 92%), поэтому во время докачки одного весового
   файла (минуты) она стоит на месте — это норма.
+- **Режим ComfyUI** (`tts_source == "comfy"`): озвучка через уже установленный у пользователя
+  ComfyUI с паком [1038lab/ComfyUI-QwenTTS] (ноды AILab_Qwen3TTS*). В настройках: URL Comfy
+  (по умолчанию http://127.0.0.1:8188), «модель» = размер (0.6B / 1.7B, из tts_model: содержит
+  «0.6» → 0.6B), «голос» = два режима:
+  1) имя референса (напр. `dj`) → `LoadAudio` + `AILab_Qwen3TTSVoiceClone` (+`AILab_Qwen3TTSWhisperSTT`
+     авто-транскрипция референса, если рядом нет `dj.txt`); референс ищется в
+     `tts/voice-references/`, затем `voices/` репозитория, загружается в Comfy через
+     `POST /upload/image` (multipart вручную, кэш COMFY_UPLOADS по url+путь+размер+mtime);
+  2) файл `*.pt` из Create Voice (напр. `DT.pt`) → `AILab_Qwen3TTSLoadVoice` → VOICE-вход клона,
+     без референса (файл должен лежать в библиотеке голосов Comfy: `output/comfyui-qwenTTs/`).
+  Очередь: `POST /prompt` (API-формат графа, client_id vireon-assistant) → опрос `GET /history/{id}`
+  раз в 1 с (до 300 с, ждём `/status/completed`) → `GET /view?filename=…&type=output` → temp wav.
+  Кнопки «Установить/Запустить сервер» в этом режиме скрыты. Минус: нет стриминга, предложение
+  синтезируется целиком.
 - **CUDA OOM при старте сервера**: сервер по умолчанию держит ОБЕ модели в VRAM (~9.8 ГБ по замерам
   автора на 5090) + torch.compile-графы + статический KV-кэш — на 4060 Ti 8 ГБ не влезает (ComfyUI
   при этом летает, т.к. грузит одну модель за раз с offload). При падении «torch.OutOfMemoryError …
