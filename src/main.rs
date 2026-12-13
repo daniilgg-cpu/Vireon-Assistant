@@ -399,43 +399,41 @@ fn diag_log(msg: &str) {
     }
 }
 
-thread_local! {
-    static GEN_STATUS_TIMER: std::cell::RefCell<Option<slint::Timer>> =
-        const { std::cell::RefCell::new(None) };
-}
+static GEN_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn start_gen_status_timer(ui_weak: slint::Weak<AppWindow>) {
+    let my = GEN_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let start = std::time::Instant::now();
-    GEN_STATUS_TIMER.with(|t| {
-        let mut guard = t.borrow_mut();
-        let timer = guard.get_or_insert_with(slint::Timer::default);
-        timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            if !ui.get_generating() {
-                GEN_STATUS_TIMER.with(|t| {
-                    if let Some(timer) = t.borrow_mut().as_mut() {
-                        timer.stop();
-                    }
-                });
+    thread::spawn(move || {
+        for _ in 0..600 {
+            thread::sleep(Duration::from_secs(1));
+            if GEN_SEQ.load(std::sync::atomic::Ordering::SeqCst) != my {
                 return;
             }
             let secs = start.elapsed().as_secs();
-            let mut msg = trf(
-                "Жду ответ модели… {} с",
-                "Waiting for model reply… {} s",
-                &[&secs],
-            );
-            if secs >= 45 {
-                msg.push_str(" · ");
-                msg.push_str(&trs(
-                    "сервер модели долго не отвечает (если он на той же GPU, что ComfyUI — он ждёт VRAM)",
-                    "the model server is slow to reply (if it shares the GPU with ComfyUI, it may be waiting for VRAM)",
-                ));
-            }
-            ui.set_status(msg.into());
-        });
+            let ui_weak = ui_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                if !ui.get_generating() {
+                    return;
+                }
+                let mut msg = trf(
+                    "Жду ответ модели… {} с",
+                    "Waiting for model reply… {} s",
+                    &[&secs],
+                );
+                if secs >= 45 {
+                    msg.push_str(" · ");
+                    msg.push_str(&trs(
+                        "сервер модели долго не отвечает (если он на той же GPU, что ComfyUI — он ждёт VRAM)",
+                        "the model server is slow to reply (if it shares the GPU with ComfyUI, it may be waiting for VRAM)",
+                    ));
+                }
+                ui.set_status(msg.into());
+            });
+        }
     });
 }
 
@@ -4484,12 +4482,14 @@ fn main() -> Result<(), slint::PlatformError> {
             settings_send.lock().unwrap().gen_streaming
         ));
         start_gen_status_timer(ui_weak.clone());
+        diag_log("таймер статуса запущен");
         let snapshot = sessions_send.lock().unwrap()[send_idx].messages.clone();
         let sys_prompt = merge_system_prompts(&[
             system_prompt_for(&settings_send.lock().unwrap(), &cfg.name),
             phrases_prompt(&settings_send.lock().unwrap()),
         ]);
         let mut msgs = with_system_prompt(&snapshot, sys_prompt.as_deref());
+        diag_log(&format!("промпт готов: {} сообщений в запросе", msgs.len()));
         let ui_weak2 = ui_weak.clone();
         {
             let ui_weak_s = ui_weak.clone();
@@ -4507,6 +4507,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak_keys = ui_weak2.clone();
         let settings_keys = settings_send.clone();
         let settings_answer = settings_send.clone();
+        diag_log("создаю поток запроса");
         thread::spawn(move || {
             diag_log("запрос к LLM запущен");
             let model_name = cfg.name.clone();
