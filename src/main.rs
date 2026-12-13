@@ -1023,12 +1023,56 @@ fn log_tail(path: &Path, max_chars: usize) -> String {
     tail
 }
 
+fn repo_voice_refs() -> Option<PathBuf> {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("voice-references");
+    if manifest.is_dir() {
+        return Some(manifest);
+    }
+    let cwd = std::env::current_dir().ok()?.join("voice-references");
+    if cwd.is_dir() {
+        return Some(cwd);
+    }
+    None
+}
+
+fn sync_voice_references(dest: &Path) {
+    let Some(src) = repo_voice_refs() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(dest);
+    if let Ok(rd) = std::fs::read_dir(&src) {
+        for e in rd.filter_map(|e| e.ok()) {
+            let p = e.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(name) = p.file_name() else { continue };
+            if name == "README.md" {
+                continue;
+            }
+            let target = dest.join(name);
+            let need = match (std::fs::metadata(&p), std::fs::metadata(&target)) {
+                (Ok(s), Ok(t)) => s.len() != t.len() || s.modified().ok() > t.modified().ok(),
+                (Ok(_), Err(_)) => true,
+                _ => false,
+            };
+            if need {
+                let _ = std::fs::copy(&p, &target);
+            }
+        }
+    }
+}
+
 fn first_voice_name(dir: &Path) -> Option<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .ok()?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().map(|x| x == "wav").unwrap_or(false))
-        .filter_map(|e| e.path().file_stem().map(|s| s.to_string_lossy().to_string()))
+        .filter_map(|e| {
+            e.path()
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+        })
         .collect();
     names.sort();
     names.into_iter().next()
@@ -4366,6 +4410,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             let _ = std::fs::create_dir_all(base.join("voice-references"));
+            sync_voice_references(&base.join("voice-references"));
             let _ = ui_install.upgrade_in_event_loop(|u| {
                 u.set_tts_progress(1.0);
                 u.set_tts_busy(false);
@@ -4409,6 +4454,7 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_tts_progress(0.0);
         }
         let _ = std::fs::create_dir_all(base.join("voice-references"));
+        sync_voice_references(&base.join("voice-references"));
         tts_set_status(
             &ui_ttsl,
             trs(
