@@ -1036,23 +1036,15 @@ fn tts_repair_models(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
 
 fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
     let log_path = repo.join("install.log");
-    let log_file = std::fs::File::create(&log_path);
+    let _ = std::fs::write(&log_path, b"");
     let mut cmd = Command::new("bash");
-    cmd.arg("deploy/install.sh").current_dir(repo);
-    match &log_file {
-        Ok(f) => {
-            if let Ok(c) = f.try_clone() {
-                cmd.stdout(std::process::Stdio::from(c));
-            }
-            if let Ok(c) = f.try_clone() {
-                cmd.stderr(std::process::Stdio::from(c));
-            }
-        }
-        Err(_) => {
-            cmd.stdout(std::process::Stdio::null());
-            cmd.stderr(std::process::Stdio::null());
-        }
-    }
+    cmd.args([
+        "-c",
+        "set -o pipefail; stdbuf -oL -eL bash deploy/install.sh 2>&1 | tee install.log",
+    ])
+    .current_dir(repo)
+    .stdout(std::process::Stdio::inherit())
+    .stderr(std::process::Stdio::inherit());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(_) => {
@@ -1068,6 +1060,7 @@ fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
         }
     };
     let mut installed_ok = false;
+    let mut tick = 0u32;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -1076,8 +1069,15 @@ fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
             }
             Ok(None) => {
                 thread::sleep(Duration::from_secs(1));
+                tick += 1;
                 if let Some(p) = last_log_percent(&log_path) {
                     tts_set_progress(ui, p as f32 / 100.0);
+                }
+                if tick % 2 == 0 {
+                    let tail = log_tail(&log_path, 1, 120);
+                    if !tail.is_empty() {
+                        tts_set_status(ui, trf("Установка: {}", "Installing: {}", &[&tail]));
+                    }
                 }
             }
             Err(_) => break,
@@ -1099,11 +1099,11 @@ fn run_install_sh(repo: &Path, ui: &slint::Weak<AppWindow>) -> bool {
     installed_ok
 }
 
-fn log_tail(path: &Path, max_chars: usize) -> String {
+fn log_tail(path: &Path, lines_n: usize, max_chars: usize) -> String {
     let data = std::fs::read(path).unwrap_or_default();
-    let text = String::from_utf8_lossy(&data);
+    let text = String::from_utf8_lossy(&data).replace('\r', "\n");
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    let from = lines.len().saturating_sub(5);
+    let from = lines.len().saturating_sub(lines_n);
     let mut tail = lines[from..].join(" | ");
     let chars: Vec<char> = tail.chars().collect();
     if chars.len() > max_chars {
@@ -4575,7 +4575,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if !ready {
                 tts_set_busy(&ui_launch, false);
                 tts_set_progress(&ui_launch, 0.0);
-                let tail = log_tail(&log_path, 300);
+                let tail = log_tail(&log_path, 5, 300);
                 let msg = if exited {
                     trs(
                         "Сервер завершился с ошибкой. Лог: {tail}",
