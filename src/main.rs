@@ -387,8 +387,7 @@ fn diag_log(msg: &str) {
         .unwrap_or(0);
     eprintln!("[vireon {stamp}] {msg}");
     if let Some(home) = std::env::var_os("HOME") {
-        let path = PathBuf::from(home)
-            .join(".local/share/vireon-assistant/diag.log");
+        let path = PathBuf::from(home).join(".local/share/vireon-assistant/diag.log");
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
