@@ -4554,6 +4554,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let voices_dir = base.join("voice-references");
         thread::spawn(move || {
             let env_file = repo.join("deploy/tts.env");
+            upsert_env_var(
+                &env_file,
+                "PYTORCH_CUDA_ALLOC_CONF",
+                "expandable_segments:True",
+            );
             if let Some(dir_str) = voices_dir.to_str() {
                 upsert_env_var(&env_file, "QWEN_TTS_VOICES_DIR", dir_str);
             }
